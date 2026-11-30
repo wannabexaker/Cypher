@@ -48,7 +48,18 @@ main() {
   fi
 
   echo "mode: $mode"
-  docker compose "$@" up -d --build
+  # Build first, start second: a failed build leaves the running containers
+  # exactly as they were, so the site keeps serving the previous version.
+  if ! docker compose "$@" build; then
+    echo "DEPLOY_FAILED: the build failed (see above). Nothing was restarted;" >&2
+    echo "the previous version is still serving." >&2
+    return 1
+  fi
+  if ! docker compose "$@" up -d; then
+    echo "DEPLOY_FAILED: the new images built but the stack did not start cleanly." >&2
+    echo "Check: docker compose $* ps" >&2
+    return 1
+  fi
   if [ "$mode" = light ]; then
     # A plain `up` never starts the scanner profile, but it does not stop it
     # either: coming from full mode, ClamAV would keep running.

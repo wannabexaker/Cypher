@@ -18,3 +18,8 @@ vitest.config.ts
 # Nightly backups (root-owned, 0600) and local working files never belong in the image.
 backups
 .scratch
+# Logs, local uploads and editor/OS leftovers: never needed by the build.
+*.log
+uploads
+.DS_Store
+Thumbs.db
