@@ -15,6 +15,8 @@ import { closeBattleRoundSchema } from "@/lib/validation/battle";
 
 export const runtime = "nodejs";
 
+class RoundAlreadyClosedError extends Error {}
+
 type RouteContext = {
   params: Promise<{ channel: string; roundId: string }>;
 };
@@ -213,6 +215,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
   try {
     const result = await prisma.$transaction(
       async (transaction) => {
+        // Claim the round: only the request that flips it from open to closed
+        // goes on. A double click (or a second tab) gets a 409, never a second
+        // next round or doubled standings.
+        const claimed = await transaction.battleRound.updateMany({
+          where: { id: round.id, status: RoundStatus.VOTING_OPEN },
+          data: { status: RoundStatus.CLOSED },
+        });
+        if (claimed.count === 0) throw new RoundAlreadyClosedError();
+
         await Promise.all(
           decided.map((item) =>
             transaction.matchup.update({
@@ -224,11 +235,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
             }),
           ),
         );
-
-        await transaction.battleRound.update({
-          where: { id: round.id },
-          data: { status: RoundStatus.CLOSED },
-        });
 
         // Per-mode battle standings: a matchup won or lost counts once, and a
         // loser is out in this round. The final also fixes ranks 1 and 2.
@@ -339,6 +345,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json(result);
   } catch (error) {
+    if (
+      error instanceof RoundAlreadyClosedError ||
+      (error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2034")
+    ) {
+      return NextResponse.json(
+        { error: "This round was already closed." },
+        { status: 409 },
+      );
+    }
     console.error("Battle round close failed", error);
     return NextResponse.json(
       { error: "Unable to close this battle round right now." },

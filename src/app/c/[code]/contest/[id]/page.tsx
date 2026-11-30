@@ -348,8 +348,10 @@ async function LeaderboardContestBody({
   );
   const snapshotEntries = parseRankingSnapshot(rankingSnapshot);
 
+  // The frozen ranking is a result too: crowd viewers of hidden results get
+  // the neutral entry order below instead.
   const liveEntries =
-    contestCompleted && snapshotEntries.length > 0
+    canSeeCounts && contestCompleted && snapshotEntries.length > 0
       ? snapshotEntries
           .map((entry) => {
             const part = submissionsById.get(entry.submissionId);
@@ -444,7 +446,7 @@ async function LeaderboardContestBody({
       : finalizeTracks[0]?.label ?? null;
 
   const champion =
-    contestCompleted && championSubmissionId
+    canSeeCounts && contestCompleted && championSubmissionId
       ? (submissionsById.get(championSubmissionId)?.submission ?? null)
       : null;
 

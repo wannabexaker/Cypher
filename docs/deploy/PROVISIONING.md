@@ -61,7 +61,7 @@ Everything except Turnstile runs as a container in `docker-compose.prod.yml`.
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Google login | credentials-only login. Redirect URI: `{AUTH_URL}/api/auth/callback/google` |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` / `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | web push | push disabled (opt-in UI hidden). Generate: `corepack pnpm exec web-push generate-vapid-keys`. The public and `NEXT_PUBLIC_` values MUST match |
 | `OPS_ALERT_WEBHOOK_URL` | cron `*.failed` / `*.degraded` alerts | no outbound alerts |
-| `VOTE_IP_CAP` | per-channel distinct-vote IP cap | `40` |
+| `VOTE_IP_CAP` | most viewers who may vote from one network (IP) in one contest | `40` |
 | `MEDIA_URL_TTL_SECONDS` | signed media GET TTL | `300` |
 | `MEDIA_ORPHAN_TTL_HOURS` | orphan cleanup age | `24` |
 | `MALWARE_SCAN_TIMEOUT_MS` | scanner timeout | `25000` |

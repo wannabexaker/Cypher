@@ -1,4 +1,4 @@
-import { ChannelStatus, ResultsVisibility } from "@prisma/client";
+import { ContestStatus, ResultsVisibility } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { getBattleState } from "@/lib/battles";
@@ -8,6 +8,7 @@ import {
   resolveChannelIdentity,
 } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
+import { canSeeContestResults } from "@/lib/results-visibility";
 import { channelCodeSchema } from "@/lib/validation/channels";
 
 export const runtime = "nodejs";
@@ -46,7 +47,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
   const identity = await resolveChannelIdentity(request);
   const membership = await findChannelMembership(channel.id, identity);
-  const completed = channel.status === ChannelStatus.COMPLETED;
 
   const callerIsHostOrModerator =
     membership?.role === "HOST" ||
@@ -56,11 +56,15 @@ export async function GET(request: NextRequest, context: RouteContext) {
         canManageChannel(identity.user, { hostId: channel.hostId }),
     );
 
-  const canSeeCounts =
-    channel.resultsVisibility === ResultsVisibility.LIVE ||
-    (channel.resultsVisibility === ResultsVisibility.AFTER_CLOSE && completed) ||
-    (channel.resultsVisibility === ResultsVisibility.HIDDEN && completed) ||
-    callerIsHostOrModerator;
+  // This endpoint merges every battle of the room, so there is no single
+  // contest to judge "closed" by: the crowd sees counts only in LIVE rooms
+  // (the shared rule with an open contest), the room staff always.
+  const canSeeCounts = canSeeContestResults({
+    visibility: channel.resultsVisibility,
+    contestStatus: ContestStatus.VOTING_OPEN,
+    votingClosesAt: null,
+    isModerator: callerIsHostOrModerator,
+  });
 
   const state = await getBattleState(
     channel.id,

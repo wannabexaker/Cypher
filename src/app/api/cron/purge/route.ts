@@ -31,9 +31,10 @@ export async function GET(request: Request) {
     const due = await prisma.channel.findMany({
       where: { lastActivityAt: { lt: cutoff } },
       select: { id: true, code: true, name: true },
-      // Oldest first, so a room that keeps failing cannot starve the rest.
+      // Oldest first. Failures are reported as degraded every night, and the
+      // window is wide so a few rooms that keep failing cannot starve the rest.
       orderBy: { lastActivityAt: "asc" },
-      take: 50, // cap per run; daily cadence + 50/run is plenty for now
+      take: 200, // cap per run; daily cadence + 50/run is plenty for now
     });
 
     const results: Array<{ id: string; code: string; mediaObjects: number }> =

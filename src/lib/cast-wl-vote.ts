@@ -204,9 +204,9 @@ export async function castWlVote(input: CastWlVoteInput): Promise<CastWlVoteResu
 
   const userAgent = input.request.headers.get("user-agent")?.slice(0, 512) ?? null;
   const voteIpCap = getVoteIpCap();
-  // The per-network cap applies to one contest (or, for legacy votes without
-  // one, the room): a reusable room must not lock out regulars or households
-  // after a few events.
+  // The per-network cap (distinct voters) applies to one contest (or, for
+  // legacy votes without one, the room): a reusable room must not lock out
+  // regulars or households after a few events.
   const ipScope: Prisma.VoteWhereInput = input.contestId
     ? { contestId: input.contestId }
     : { channelId: input.channelId };
@@ -221,10 +221,22 @@ export async function castWlVote(input: CastWlVoteInput): Promise<CastWlVoteResu
       // $executeRaw: the lock function returns void, which $queryRaw cannot read.
       await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ipLockKey}))`;
 
-      const votesFromIp = await transaction.vote.count({
+      // VOTE_IP_CAP counts people, not votes: a viewer casts one vote per
+      // track (or per matchup), so counting votes would lock out a household
+      // after a handful of viewers in a big contest.
+      const votersFromIp = await transaction.vote.findMany({
         where: { ...ipScope, ipHash, isValid: true },
+        distinct: ["voterUserId", "cookieToken"],
+        select: { voterUserId: true, cookieToken: true },
       });
-      if (votesFromIp >= voteIpCap) throw new VoteIpCapError();
+      const alreadyCounted = votersFromIp.some((voter) =>
+        input.identity.user
+          ? voter.voterUserId === input.identity.user.id
+          : voter.cookieToken === guestToken,
+      );
+      if (!alreadyCounted && votersFromIp.length >= voteIpCap) {
+        throw new VoteIpCapError();
+      }
 
       await transaction.vote.create({
         data: {
