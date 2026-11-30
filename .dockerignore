@@ -15,3 +15,6 @@ deploy
 .idea
 playwright.config.ts
 vitest.config.ts
+# Nightly backups (root-owned, 0600) and local working files never belong in the image.
+backups
+.scratch
