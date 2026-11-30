@@ -36,7 +36,7 @@ export function Navbar({ user }: NavbarProps) {
   }
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border/80 bg-background/90">
+    <header className="sticky top-0 z-50 border-b border-border/80 bg-background/85 backdrop-blur-md">
       <nav
         className="section-shell flex min-h-18 items-center justify-between gap-4"
         aria-label="Main navigation"

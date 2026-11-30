@@ -3,7 +3,6 @@ import Link from "next/link";
 import {
   LayoutDashboard,
   Radio,
-  Settings,
 } from "lucide-react";
 
 import { SignOutButton } from "@/components/auth/SignOutButton";
@@ -45,11 +44,6 @@ export function DashboardShell({ children, user }: DashboardShellProps) {
               <Radio className="size-4" />
               New channel
             </Link>
-            <span className="flex min-h-12 items-center gap-3 rounded-md px-4 text-sm font-bold text-muted-foreground">
-              <Settings className="size-4" />
-              Settings
-              <span className="ml-auto font-mono text-[0.625rem]">LATER</span>
-            </span>
           </nav>
 
           <div className="mt-auto rounded-lg border border-border bg-surface p-4">

@@ -251,7 +251,14 @@ input:focus-visible {
 }
 
 .mask-fade-x {
-  mask-image: var(--gradient-fade);
+  /* A mask keeps what is opaque: solid in the middle, fading out at both edges. */
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 12%,
+    #000 88%,
+    transparent 100%
+  );
 }
 
 .noise-panel {

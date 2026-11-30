@@ -9,6 +9,7 @@ import {
   type ChannelFieldValues,
 } from "@/components/channels/ChannelFormFields";
 import { Button } from "@/components/ui/button";
+import { submitWith } from "@/lib/form-submit";
 
 type ManageChannelFormProps = {
   channelId: string;
@@ -59,7 +60,7 @@ export function ManageChannelForm({
   }
 
   return (
-    <form action={handleSubmit} className="space-y-6">
+    <form onSubmit={submitWith(handleSubmit)} className="space-y-6">
       <ChannelFormFields values={values} />
       {error && (
         <p

@@ -1,4 +1,3 @@
-import { Camera, Music2, Video } from "lucide-react";
 import Link from "next/link";
 
 // Absolute (/#anchor) so these also work from pages other than the landing,
@@ -15,11 +14,6 @@ const legalLinks = [
   { label: "Privacy", href: "/privacy" },
 ] as const;
 
-const socialLinks = [
-  { label: "Instagram", href: "#instagram", icon: Camera },
-  { label: "YouTube", href: "#youtube", icon: Video },
-  { label: "Music", href: "#music", icon: Music2 },
-] as const;
 
 export function Footer() {
   return (
@@ -49,23 +43,26 @@ export function Footer() {
               </a>
             ))}
           </nav>
-          <div className="flex gap-2">
-            {socialLinks.map(({ label, href, icon: Icon }) => (
-              <a
-                key={label}
-                href={href}
-                aria-label={label}
-                className="flex size-11 items-center justify-center rounded-full border border-border bg-surface text-muted-foreground transition-[transform,border-color,color] hover:-translate-y-0.5 hover:border-primary/60 hover:text-foreground"
-              >
-                <Icon className="size-4" aria-hidden="true" />
-              </a>
-            ))}
-          </div>
         </div>
       </div>
       <div className="border-t border-border">
         <div className="section-shell flex min-h-16 flex-col justify-center gap-3 py-3 font-mono text-[0.6875rem] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <span>© 2026 CYPHER. ALL SIGNAL, NO NOISE.</span>
+          <span>
+            Part of{" "}
+            <a
+              href="https://olamov.com"
+              className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            >
+              Olamov · olamov.com
+            </a>{" "}
+            ·{" "}
+            <a
+              href="https://github.com/wannabexaker/Cypher"
+              className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
+            >
+              Source
+            </a>
+          </span>
           <nav className="flex flex-wrap items-center gap-x-5 gap-y-2" aria-label="Legal">
             {legalLinks.map((link) => (
               <Link

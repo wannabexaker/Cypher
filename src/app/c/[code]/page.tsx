@@ -50,10 +50,23 @@ import {
 } from "@/lib/contests";
 import { channelCodeSchema } from "@/lib/validation/channels";
 
-export const metadata: Metadata = {
-  title: "Channel room",
-  description: "Enter a Cypher room and join the member list.",
-};
+// Rooms are reached by code, not search: name the room in the tab and in
+// shared links, keep it out of indexes.
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { code } = await params;
+  const parsed = channelCodeSchema.safeParse(code);
+  const channel = parsed.success
+    ? await prisma.channel.findUnique({
+        where: { code: parsed.data },
+        select: { name: true, tagline: true },
+      })
+    : null;
+  return {
+    title: channel ? channel.name : "Room",
+    description: channel?.tagline || "A Cypher room: drop a track, the crowd votes W or L.",
+    robots: { index: false },
+  };
+}
 
 type PageProps = {
   params: Promise<{ code: string }>;
@@ -311,8 +324,12 @@ export default async function ChannelRoomPage({ params }: PageProps) {
             Active contests
           </h2>
           <span className="ml-auto font-mono text-xs text-muted-foreground">
-            {activeContests.length}{" "}
-            {activeContests.length === 1 ? "live" : "live"}
+            {(() => {
+              const live = activeContests.filter(
+                (contest) => contest.status === "VOTING_OPEN",
+              ).length;
+              return `${live} voting now`;
+            })()}
           </span>
         </div>
 

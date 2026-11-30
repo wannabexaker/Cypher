@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { submitWith } from "@/lib/form-submit";
 
 const genericError = "We could not create an account with those details.";
 
@@ -151,7 +152,7 @@ export function RegisterForm({
         </p>
       </div>
 
-      <form action={handleRegister} className="mt-7 space-y-5">
+      <form onSubmit={submitWith(handleRegister)} className="mt-7 space-y-5">
         <div>
           <label
             htmlFor="email"

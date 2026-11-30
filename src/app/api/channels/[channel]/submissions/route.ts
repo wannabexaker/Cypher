@@ -345,7 +345,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         {
           error:
-            "Only official Spotify or SoundCloud links are allowed.",
+            "Only official YouTube, Spotify or SoundCloud links are allowed.",
         },
         { status: 400 },
       );

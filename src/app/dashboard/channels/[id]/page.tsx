@@ -282,9 +282,9 @@ export default async function ManageChannelPage({ params }: PageProps) {
             </Link>
             <Link
               href={`/c/${channel.code}`}
-              className={buttonVariants({ variant: "gradient", size: "sm" })}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
             >
-              Open room
+              View room page
               <ExternalLink />
             </Link>
           </div>

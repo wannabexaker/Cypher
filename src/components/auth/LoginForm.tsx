@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { submitWith } from "@/lib/form-submit";
 
 type LoginFormProps = {
   googleEnabled: boolean;
@@ -61,7 +62,7 @@ export function LoginForm({
         </p>
       </div>
 
-      <form action={handleCredentials} className="mt-7 space-y-5">
+      <form onSubmit={submitWith(handleCredentials)} className="mt-7 space-y-5">
         <div>
           <label
             htmlFor="email"

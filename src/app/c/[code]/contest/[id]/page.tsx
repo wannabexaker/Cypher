@@ -30,10 +30,24 @@ import {
 import { getCurrentUser } from "@/lib/session";
 import { channelCodeSchema } from "@/lib/validation/channels";
 
-export const metadata: Metadata = {
-  title: "Contest",
-  description: "Cast votes inside an active Cypher contest.",
-};
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { code, id } = await params;
+  const parsed = channelCodeSchema.safeParse(code);
+  const contest = parsed.success
+    ? await prisma.contest.findFirst({
+        where: { id, channel: { code: parsed.data } },
+        select: { mode: true, number: true, channel: { select: { name: true } } },
+      })
+    : null;
+  const label = contest
+    ? `${contest.mode === ContestMode.BATTLE ? "Battle" : "Leaderboard"}${contest.number ? ` #${contest.number}` : ""}`
+    : "Contest";
+  return {
+    title: contest ? `${label} · ${contest.channel.name}` : label,
+    description: "Vote W or L in a Cypher contest.",
+    robots: { index: false },
+  };
+}
 
 type PageProps = {
   params: Promise<{ code: string; id: string }>;
@@ -140,8 +154,8 @@ export default async function ContestRoomPage({ params }: PageProps) {
   return (
     <main id="main-content" className="min-h-svh bg-background">
       <header className="border-b border-border bg-background/90">
-        <nav className="section-shell flex min-h-18 items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+        <nav className="section-shell flex min-h-18 flex-wrap items-center justify-between gap-x-4 gap-y-3 py-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <ChannelStatusBadge status={channel.status} />
             <span className="inline-flex min-h-8 items-center gap-2 rounded-full border border-border bg-elevated px-3 font-mono text-[0.6875rem] font-bold tracking-[0.12em] text-cyan uppercase">
               {contest.mode === ContestMode.BATTLE ? (
@@ -152,11 +166,11 @@ export default async function ContestRoomPage({ params }: PageProps) {
               {modeLabel}
               {numberLabel && <span className="ml-1">{numberLabel}</span>}
             </span>
-            <span className="inline-flex min-h-8 items-center gap-2 rounded-full border border-border bg-elevated px-3 font-mono text-[0.625rem] font-bold tracking-[0.12em] text-muted-foreground uppercase">
+            <span className="inline-flex min-h-8 items-center gap-2 whitespace-nowrap rounded-full border border-border bg-elevated px-3 font-mono text-[0.625rem] font-bold tracking-[0.12em] text-muted-foreground uppercase">
               {contest.status.replaceAll("_", " ")}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Link
               href={`/c/${channel.code}`}
               className={buttonVariants({ variant: "ghost", size: "sm" })}
@@ -448,7 +462,7 @@ async function LeaderboardContestBody({
       )}
 
       <section className="section-shell grid gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:py-12">
-        <div>
+        <div className="min-w-0">
           <p className="section-kicker">Tracks</p>
           <h2 className="mt-4 text-2xl font-bold text-foreground">
             {contestCompleted ? "Final tracks" : "Cast your votes"}
@@ -776,7 +790,7 @@ async function BattleContestBody({
       )}
 
       <section className="section-shell grid gap-8 pb-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="overflow-x-auto pb-2">
+        <div className="min-w-0 overflow-x-auto pb-2">
           {!canSeeCounts && (
             <p className="mb-4 rounded-md border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
               {hiddenResultsLabel(contestResultsVisibility)}
@@ -787,11 +801,11 @@ async function BattleContestBody({
               No bracket yet. The host will seed the first round shortly.
             </p>
           ) : (
-            <div className="inline-grid min-w-full grid-flow-col gap-4">
+            <div className="grid gap-4 md:inline-grid md:min-w-full md:grid-flow-col">
               {battle.rounds.map((round) => (
                 <section
                   key={round.id}
-                  className="w-[22rem] rounded-xl border border-border bg-elevated p-4 shadow-panel"
+                  className="w-full rounded-xl border border-border bg-elevated p-4 shadow-panel md:w-[22rem]"
                 >
                   <div className="flex items-center justify-between gap-3">
                     <p className="font-mono text-[0.6875rem] font-bold tracking-[0.14em] text-cyan uppercase">
@@ -888,6 +902,7 @@ async function BattleContestBody({
                                     code={channelCode}
                                     submissionId={entry.id}
                                     mode="pick"
+                                    readOnly={matchup.status !== "VOTING_OPEN"}
                                     pickedOtherSide={pickedOther}
                                     initialWinCount={
                                       canSeeCounts ? thisScore : 0

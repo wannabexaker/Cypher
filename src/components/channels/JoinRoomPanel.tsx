@@ -11,6 +11,7 @@ import {
   storeGuestDisplayName,
 } from "@/lib/guest-profile";
 import { cn } from "@/lib/utils";
+import { submitWith } from "@/lib/form-submit";
 
 type Participation = "ARTIST" | "JUDGE";
 
@@ -251,7 +252,7 @@ export function JoinRoomPanel({
 
   return (
     <form
-      action={handleGuestJoin}
+      onSubmit={submitWith(handleGuestJoin)}
       className="rounded-xl border border-border bg-elevated p-6"
     >
       <Mic2 className="size-7 text-magenta" aria-hidden="true" />

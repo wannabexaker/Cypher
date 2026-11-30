@@ -243,6 +243,26 @@ function asHttpsUrl(value: unknown): string | null {
   }
 }
 
+// Artwork hosts of the supported providers. Keep in sync with img-src in
+// next.config.ts.
+export const THUMBNAIL_HOSTS = [
+  "i.ytimg.com",
+  "i.scdn.co",
+  "image-cdn-ak.spotifycdn.com",
+  "image-cdn-fa.spotifycdn.com",
+  "mosaic.scdn.co",
+];
+const THUMBNAIL_HOST_SUFFIXES = [".sndcdn.com"];
+
+function allowedThumbnail(url: string | null): string | null {
+  if (!url) return null;
+  const host = new URL(url).hostname;
+  return THUMBNAIL_HOSTS.includes(host) ||
+    THUMBNAIL_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))
+    ? url
+    : null;
+}
+
 export async function fetchEmbedMeta(rawUrl: string): Promise<EmbedMeta | null> {
   const classified = classifyEmbedUrl(rawUrl);
   if (!classified) return null;
@@ -285,7 +305,9 @@ export async function fetchEmbedMeta(rawUrl: string): Promise<EmbedMeta | null> 
 
   const data = json as Record<string, unknown>;
   const title = asString(data.title);
-  const thumbnailUrl = asHttpsUrl(data.thumbnail_url);
+  // Only artwork hosts the Content-Security-Policy allows (next.config.ts);
+  // anything else would render as a broken image.
+  const thumbnailUrl = allowedThumbnail(asHttpsUrl(data.thumbnail_url));
   // Spotify oEmbed has no author/uploader field. SoundCloud + YouTube expose
   // it as `author_name` (uploader / channel).
   const artist =

@@ -57,6 +57,9 @@ type VoteControlProps = {
   mode?: "wl" | "pick";
   // Pick mode: the viewer already picked the other track of the matchup.
   pickedOtherSide?: boolean;
+  // Voting on this item is over (e.g. a decided battle matchup): show the
+  // result only, no buttons or hints.
+  readOnly?: boolean;
 };
 
 type VoteResponse = {
@@ -85,6 +88,7 @@ export function VoteControl({
   fingerprintRequired = false,
   mode = "wl",
   pickedOtherSide = false,
+  readOnly = false,
 }: VoteControlProps) {
   const reduceMotion = useReducedMotion();
   const router = useRouter();
@@ -277,7 +281,11 @@ export function VoteControl({
                 }
               />
               <motion.div
-                className={cn("h-full bg-magenta", total === 0 && "bg-border")}
+                className={cn(
+                  "h-full",
+                  pickMode ? "bg-border" : "bg-magenta",
+                  total === 0 && "bg-border",
+                )}
                 initial={false}
                 animate={{ width: `${lossPct}%` }}
                 transition={
@@ -311,11 +319,11 @@ export function VoteControl({
         )
       )}
 
-      {pickMode ? (
+      {readOnly ? null : pickMode ? (
         <div className="mt-4">
           <Button
             type="button"
-            className={cn("w-full", choice === "WIN" && "disabled:opacity-100")}
+            className={cn("w-full", choice === "WIN" && "disabled:border-lime disabled:bg-lime disabled:text-background")}
             variant={choice === "WIN" ? "lime" : "outline"}
             aria-pressed={choice === "WIN"}
             disabled={
@@ -340,7 +348,7 @@ export function VoteControl({
       <div className="mt-4 grid grid-cols-2 gap-3">
         <Button
           type="button"
-          className={cn(choice === "WIN" && "disabled:opacity-100")}
+          className={cn(choice === "WIN" && "disabled:border-lime disabled:bg-lime disabled:text-background")}
           variant={choice === "WIN" ? "lime" : "outline"}
           aria-label="Vote Win"
           aria-pressed={choice === "WIN"}
@@ -362,7 +370,7 @@ export function VoteControl({
           aria-pressed={choice === "LOSS"}
           className={cn(
             choice === "LOSS" &&
-              "border-magenta bg-magenta/15 text-magenta shadow-glow-magenta disabled:opacity-100",
+              "border-magenta bg-magenta/15 text-magenta shadow-glow-magenta disabled:border-magenta disabled:bg-magenta/15 disabled:text-magenta",
           )}
           disabled={
             !canVote ||
@@ -412,7 +420,7 @@ export function VoteControl({
         </>
       )}
 
-      {!canVote && disabledReason && (
+      {!readOnly && !canVote && disabledReason && (
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
           {disabledReason}
         </p>
@@ -420,7 +428,8 @@ export function VoteControl({
       <p
         aria-live="polite"
         className={cn(
-          "mt-3 min-h-5 text-sm",
+          "text-sm",
+          readOnly ? (message ? "mt-3" : "hidden") : "mt-3 min-h-5",
           message.includes("Unable") ||
             message.includes("failed") ||
             message.includes("Too many")

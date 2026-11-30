@@ -50,8 +50,8 @@ test("host can register, create and open a room, then sign out", async ({
       await page.goto(managementPath);
     }
     await expect(page).toHaveURL(managementPath);
-    await page.getByRole("button", { name: "Open the room" }).click();
-    await expect(page.getByRole("button", { name: "Close the room" })).toBeVisible();
+    await page.getByRole("button", { name: "Go live" }).click();
+    await expect(page.getByRole("button", { name: "Pause room" })).toBeVisible();
 
     await page.getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL("/");

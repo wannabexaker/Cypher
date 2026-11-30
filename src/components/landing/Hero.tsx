@@ -3,8 +3,8 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowDown, ArrowRight, Radio, Sparkles } from "lucide-react";
 
+import { JoinCodeForm } from "@/components/channels/JoinCodeForm";
 import { AuroraBackground } from "@/components/motion/AuroraBackground";
-import { CodeTyper } from "@/components/motion/CodeTyper";
 import { MagneticButton } from "@/components/motion/MagneticButton";
 import { WaveformBars } from "@/components/motion/WaveformBars";
 import { buttonVariants } from "@/components/ui/button";
@@ -52,7 +52,7 @@ export function Hero({ createChannelHref }: HeroProps) {
               <Sparkles className="size-3.5 text-cyan" aria-hidden="true" />
             </motion.div>
 
-            <h1 className="display-text mt-6 text-[length:var(--type-hero)] leading-[0.79] text-foreground">
+            <h1 className="display-text mt-6 text-[length:var(--type-hero)] leading-[0.92] text-foreground">
               <motion.span
                 className="block"
                 custom={0.12}
@@ -132,20 +132,10 @@ export function Hero({ createChannelHref }: HeroProps) {
               </div>
             </div>
             <WaveformBars className="my-5" />
-            <label className="block font-mono text-[0.6875rem] font-bold tracking-[0.16em] text-muted-foreground uppercase">
-              Join code
-              <CodeTyper className="mt-2 w-full" />
-            </label>
+            <JoinCodeForm compact />
             <p className="mt-4 text-xs text-muted-foreground">
               No account needed to join and vote — just the code.
             </p>
-            <a
-              href="/join"
-              className={`${buttonVariants({ variant: "gradient", size: "sm" })} mt-5 w-full`}
-            >
-              Enter a room
-              <ArrowRight />
-            </a>
           </motion.aside>
         </div>
 

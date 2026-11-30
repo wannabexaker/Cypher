@@ -26,7 +26,19 @@ function contentSecurityPolicy(): string {
   const mediaSrc = ["'self'", "blob:"];
   if (storage) mediaSrc.push(storage);
 
-  const imgSrc = ["'self'", "data:", "blob:"];
+  // Track artwork from the embed providers (see THUMBNAIL_HOSTS in
+  // src/lib/embeds.ts).
+  const imgSrc = [
+    "'self'",
+    "data:",
+    "blob:",
+    "https://i.ytimg.com",
+    "https://i.scdn.co",
+    "https://image-cdn-ak.spotifycdn.com",
+    "https://image-cdn-fa.spotifycdn.com",
+    "https://mosaic.scdn.co",
+    "https://*.sndcdn.com",
+  ];
   if (storage) imgSrc.push(storage);
 
   const directives = [

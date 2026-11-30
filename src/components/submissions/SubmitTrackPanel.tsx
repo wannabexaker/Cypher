@@ -358,18 +358,18 @@ export function SubmitTrackPanel({
           </p>
 
           {recentSubmissions.length > 0 && (
-            <section className="mt-5 rounded-lg border border-border bg-background p-4">
+            <section className="mt-5 min-w-0 rounded-lg border border-border bg-background p-4">
               <div className="flex items-center gap-2 font-mono text-[0.6875rem] font-bold tracking-[0.14em] text-cyan uppercase">
                 <History className="size-3.5" aria-hidden="true" />
                 Recent tracks
               </div>
-              <ul className="mt-3 grid gap-2">
+              <ul className="mt-3 grid min-w-0 grid-cols-1 gap-2">
                 {recentSubmissions.map((entry) => {
                   const isFile = entry.sourceType.startsWith("FILE");
                   return (
                     <li
                       key={entry.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-elevated/60 px-3 py-2"
+                      className="flex min-w-0 items-center justify-between gap-3 rounded-md border border-border bg-elevated/60 px-3 py-2"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-bold text-foreground">
@@ -383,6 +383,7 @@ export function SubmitTrackPanel({
                         type="button"
                         size="sm"
                         variant="outline"
+                        className="shrink-0"
                         onClick={() => reuseSubmission(entry)}
                         disabled={busy}
                       >

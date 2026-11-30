@@ -59,7 +59,7 @@ export function ChannelStatusControl({
         ) : (
           <DoorOpen />
         )}
-        {isOpen ? "Close the room" : "Open the room"}
+        {isOpen ? "Pause room" : "Go live"}
       </Button>
       {error && (
         <p role="alert" className="mt-3 text-sm text-magenta">
