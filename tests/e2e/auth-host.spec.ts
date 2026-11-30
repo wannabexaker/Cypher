@@ -32,7 +32,7 @@ test("host can register, create and open a room, then sign out", async ({
 
     await page.goto("/dashboard/channels/new");
     await page.getByLabel("Channel name", { exact: true }).fill(`E2E UI Room ${id}`);
-    await page.getByLabel("Allow guest members").check();
+    await page.getByLabel("Guests can submit tracks").check();
     const createResponse = page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
