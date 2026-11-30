@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
 
+import { deleteChannelWithMedia } from "@/lib/channel-delete";
 import { isCronAuthorized } from "@/lib/cron";
 import { recordCronRun } from "@/lib/cron-runs";
 import { emitOpsAlert } from "@/lib/ops-alerts";
 import { prisma } from "@/lib/prisma";
-import { deleteObject } from "@/lib/storage";
 
 export const runtime = "nodejs";
 
@@ -31,49 +31,26 @@ export async function GET(request: Request) {
     const due = await prisma.channel.findMany({
       where: { lastActivityAt: { lt: cutoff } },
       select: { id: true, code: true, name: true },
+      // Oldest first, so a room that keeps failing cannot starve the rest.
+      orderBy: { lastActivityAt: "asc" },
       take: 50, // cap per run; daily cadence + 50/run is plenty for now
     });
 
     const results: Array<{ id: string; code: string; mediaObjects: number }> =
       [];
 
+    const failed: string[] = [];
+
     for (const channel of due) {
-      const storageKeys = await prisma.mediaAsset
-        .findMany({
-          where: { submission: { channelId: channel.id } },
-          select: { storageKey: true },
-        })
-        .then((rows) => rows.map((row) => row.storageKey));
-
-      for (const key of storageKeys) {
-        await deleteObject(key);
-      }
-
       try {
-        await prisma.$transaction(async (transaction) => {
-          await transaction.auditLog.create({
-            data: {
-              actorUserId: null,
-              action: "channel.delete",
-              entityType: "channel",
-              entityId: channel.id,
-              metadata: {
-                code: channel.code,
-                name: channel.name,
-                mediaObjects: storageKeys.length,
-                reason: "cron_purge",
-              },
-            },
-          });
-          await transaction.channel.delete({ where: { id: channel.id } });
+        const { mediaObjects } = await deleteChannelWithMedia(channel, {
+          actorUserId: null,
+          reason: "cron_purge",
         });
-        results.push({
-          id: channel.id,
-          code: channel.code,
-          mediaObjects: storageKeys.length,
-        });
+        results.push({ id: channel.id, code: channel.code, mediaObjects });
       } catch (error) {
         console.error("Cron purge failed for channel", channel.id, error);
+        failed.push(channel.id);
       }
     }
 
@@ -84,6 +61,37 @@ export async function GET(request: Request) {
     // the run stamps the single cron_runs liveness row (updated in place), so
     // "when did purge last succeed?" is answerable without the log growing.
     // Only the channel COUNT is kept — not the names/codes of deleted rooms.
+    if (failed.length > 0) {
+      // A room that cannot be deleted breaks the published 15-day retention
+      // promise: say so instead of reporting a clean run.
+      const message = `${failed.length} channel(s) could not be purged`;
+      await prisma.auditLog
+        .create({
+          data: {
+            actorUserId: null,
+            action: "cron.purge.degraded",
+            entityType: AUDIT_ENTITY_TYPE,
+            entityId: CRON_JOB,
+            metadata: { message, failed },
+          },
+        })
+        .catch((auditError) => {
+          console.error("Failed to write cron.purge.degraded audit row", auditError);
+        });
+      await recordCronRun({
+        job: CRON_JOB,
+        status: "degraded",
+        message,
+        summary: { purged: results.length, failed: failed.length },
+      });
+      await emitOpsAlert({
+        job: "cron.purge",
+        status: "degraded",
+        detail: { message, failed },
+      });
+      return NextResponse.json({ ...summary, failed: failed.length });
+    }
+
     await recordCronRun({
       job: CRON_JOB,
       status: "ok",

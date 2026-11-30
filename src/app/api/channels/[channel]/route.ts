@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 
+import { deleteChannelWithMedia } from "@/lib/channel-delete";
 import { canManageChannel } from "@/lib/channels";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
-import { deleteObject } from "@/lib/storage";
 import { updateChannelSchema } from "@/lib/validation/channels";
 
 export const runtime = "nodejs";
@@ -93,9 +93,8 @@ export async function PATCH(request: Request, context: RouteContext) {
   }
 }
 
-// H14: host/ADMIN destructive delete. Prisma cascade tears down members,
-// submissions, votes, rounds and battles, but MinIO objects sit outside the
-// database — we delete them first so the bucket doesn't accumulate orphans.
+// H14: host/ADMIN destructive delete: the room, everything in it, then its
+// stored media (see deleteChannelWithMedia).
 export async function DELETE(_request: Request, context: RouteContext) {
   const user = await getCurrentUser();
   if (!user) {
@@ -114,40 +113,12 @@ export async function DELETE(_request: Request, context: RouteContext) {
     return NextResponse.json({ error: "Not authorized." }, { status: 403 });
   }
 
-  const storageKeys = await prisma.mediaAsset
-    .findMany({
-      where: { submission: { channelId: channel.id } },
-      select: { storageKey: true },
-    })
-    .then((rows) => rows.map((row) => row.storageKey));
-
-  // Best-effort: deleteObject already swallows S3 errors so a missing key
-  // can't block the DB delete. Run sequentially to avoid burst-throttling.
-  for (const key of storageKeys) {
-    await deleteObject(key);
-  }
-
+  let mediaObjects: number;
   try {
-    await prisma.$transaction(async (transaction) => {
-      // Audit BEFORE the delete — once the row is gone the FK on AuditLog is
-      // not enforced, but we want the metadata pinned to the original id.
-      await transaction.auditLog.create({
-        data: {
-          actorUserId: user.id,
-          action: "channel.delete",
-          entityType: "channel",
-          entityId: channel.id,
-          metadata: {
-            code: channel.code,
-            name: channel.name,
-            mediaObjects: storageKeys.length,
-            reason: "host_delete",
-          },
-        },
-      });
-
-      await transaction.channel.delete({ where: { id: channel.id } });
-    });
+    ({ mediaObjects } = await deleteChannelWithMedia(channel, {
+      actorUserId: user.id,
+      reason: "host_delete",
+    }));
   } catch (error) {
     console.error("Channel delete failed", error);
     return NextResponse.json(
@@ -156,5 +127,5 @@ export async function DELETE(_request: Request, context: RouteContext) {
     );
   }
 
-  return NextResponse.json({ deleted: true, mediaObjects: storageKeys.length });
+  return NextResponse.json({ deleted: true, mediaObjects });
 }

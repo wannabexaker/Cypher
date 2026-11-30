@@ -45,6 +45,7 @@ const mediaDeleteMany = prisma.mediaAsset.deleteMany as unknown as ReturnType<ty
 const listPageMock = listStorageObjectsPage as unknown as ReturnType<typeof vi.fn>;
 const deleteObjectMock = deleteObject as unknown as ReturnType<typeof vi.fn>;
 const emitAlertMock = emitOpsAlert as unknown as ReturnType<typeof vi.fn>;
+const transactionMock = prisma.$transaction as unknown as ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   vi.stubEnv("CRON_SECRET", CRON_SECRET);
@@ -55,6 +56,7 @@ beforeEach(() => {
   listPageMock.mockReset();
   deleteObjectMock.mockReset();
   emitAlertMock.mockReset().mockResolvedValue(undefined);
+  transactionMock.mockReset();
 });
 
 afterEach(() => {
@@ -85,6 +87,55 @@ describe("GET /api/cron/purge", () => {
         where: { job: "purge" },
         update: expect.objectContaining({ lastStatus: "ok" }),
       }),
+    );
+  });
+
+  it("deletes a room's matchups before the room, then its media", async () => {
+    const order: string[] = [];
+    channelFindMany.mockResolvedValue([{ id: "c1", code: "ABC123", name: "Room" }]);
+    mediaFindMany.mockResolvedValue([{ storageKey: "media/final/a.mp3" }]);
+    deleteObjectMock.mockImplementation(async () => {
+      order.push("storage");
+      return true;
+    });
+    transactionMock.mockImplementation(async (callback) =>
+      callback({
+        auditLog: { create: vi.fn(async () => order.push("audit")) },
+        matchup: { deleteMany: vi.fn(async () => order.push("matchups")) },
+        channel: { delete: vi.fn(async () => order.push("channel")) },
+      }),
+    );
+
+    const response = await purgeGet(authorized());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ purged: 1 });
+    expect(order).toEqual(["audit", "matchups", "channel", "storage"]);
+    expect(channelFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ orderBy: { lastActivityAt: "asc" } }),
+    );
+  });
+
+  it("reports degraded, keeps the media and alerts when a room cannot be deleted", async () => {
+    channelFindMany.mockResolvedValue([{ id: "c1", code: "ABC123", name: "Room" }]);
+    mediaFindMany.mockResolvedValue([{ storageKey: "media/final/a.mp3" }]);
+    transactionMock.mockRejectedValue(new Error("foreign key violation"));
+
+    const response = await purgeGet(authorized());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ purged: 0, failed: 1 });
+    expect(deleteObjectMock).not.toHaveBeenCalled();
+    expect(auditCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: "cron.purge.degraded" }),
+      }),
+    );
+    expect(cronRunUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({ lastStatus: "degraded" }),
+      }),
+    );
+    expect(emitAlertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ job: "cron.purge", status: "degraded" }),
     );
   });
 
