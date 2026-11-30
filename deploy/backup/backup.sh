@@ -4,7 +4,7 @@
 #   /backups/daily/cypher-media-YYYY-MM-DD.tar.gz
 # On the 1st of the month the pair is also kept under /backups/monthly when
 # BACKUP_KEEP_MONTHLY > 0. Retention counts files, newest first:
-# BACKUP_KEEP_DAILY (default 14) and BACKUP_KEEP_MONTHLY (default 0).
+# BACKUP_KEEP_DAILY (default 7) and BACKUP_KEEP_MONTHLY (default 0).
 #
 # Runs nightly from crond in the `backup` container; run it by hand with
 #   docker compose ... exec backup backup.sh
@@ -13,7 +13,7 @@ set -eu
 umask 077
 
 ROOT=/backups
-KEEP_DAILY="${BACKUP_KEEP_DAILY:-14}"
+KEEP_DAILY="${BACKUP_KEEP_DAILY:-7}"
 KEEP_MONTHLY="${BACKUP_KEEP_MONTHLY:-0}"
 DAY=$(date -u +%Y-%m-%d)
 TMP="$ROOT/.tmp-$DAY"

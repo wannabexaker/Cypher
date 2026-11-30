@@ -137,15 +137,15 @@ The state lives in two named volumes, `cypher_cypher_pg_data` and
 service (`deploy/backup`) saves both every night at 03:30 UTC, after the purge:
 
 ```
-backups/daily/cypher-db-YYYY-MM-DD.sql.gz      pg_dump, restorable over the live DB
-backups/daily/cypher-media-YYYY-MM-DD.tar.gz   the whole MinIO data directory
-backups/monthly/...                           first-of-month copies, off by default
-backups/LAST_OK                               UTC time of the last good run
+~/backups/cypher/daily/cypher-db-YYYY-MM-DD.sql.gz      pg_dump, restorable over the live DB
+~/backups/cypher/daily/cypher-media-YYYY-MM-DD.tar.gz   the whole MinIO data directory
+~/backups/cypher/monthly/...                           first-of-month copies, off by default
+~/backups/cypher/LAST_OK                               UTC time of the last good run
 ```
 
-`backups/` sits next to the compose files and is git-ignored. Optional settings
-in `.env.production`: `BACKUP_DIR` (another host folder, e.g. an external
-drive), `BACKUP_KEEP_DAILY` (14), `BACKUP_KEEP_MONTHLY` (0) and `BACKUP_OWNER`
+The folder sits outside the checkout, so neither git nor the image build sees
+it. Optional settings in `.env.production`: `BACKUP_DIR` (another host folder,
+e.g. an external drive), `BACKUP_KEEP_DAILY` (7), `BACKUP_KEEP_MONTHLY` (0) and `BACKUP_OWNER`
 (`uid:gid` that should own the files; otherwise root, mode 0600). The Privacy
 page promises that rooms disappear after 15 days of inactivity, so think about
 that page before keeping copies for longer. A backup on the same SD card does
@@ -156,7 +156,7 @@ Run one now, and check the last run:
 ```bash
 C="docker compose --env-file .env.production -f docker-compose.prod.yml -f docker-compose.pi.yml"
 $C exec backup backup.sh
-cat backups/LAST_OK
+$C exec backup cat /backups/LAST_OK
 ```
 
 **Restore the database** (the dump drops and recreates every table, so it
@@ -164,7 +164,7 @@ replaces what is there):
 
 ```bash
 $C stop app cron
-gunzip -c backups/daily/cypher-db-YYYY-MM-DD.sql.gz | \
+$C exec -T backup gunzip -c /backups/daily/cypher-db-YYYY-MM-DD.sql.gz | \
   $C exec -T postgres sh -c 'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 $C start app cron
 ```
@@ -173,7 +173,7 @@ $C start app cron
 
 ```bash
 $C stop minio
-docker run --rm -v cypher_cypher_minio_data:/data -v "$PWD/backups/daily":/b:ro alpine \
+docker run --rm -v cypher_cypher_minio_data:/data -v "$HOME/backups/cypher/daily":/b:ro alpine \
   sh -c 'find /data -mindepth 1 -delete && tar -xzf /b/cypher-media-YYYY-MM-DD.tar.gz -C /data'
 $C start minio
 ```

@@ -204,8 +204,8 @@ services:
         condition: service_started
 
   # ── Nightly backup (database dump + MinIO volume, see deploy/backup) ───────
-  # 03:30 UTC, after the purge, into ${BACKUP_DIR} (default ./backups next to
-  # this file, git-ignored). Keeps the newest BACKUP_KEEP_DAILY (14) days and,
+  # 03:30 UTC, after the purge, into ${BACKUP_DIR} (default ~/backups/cypher,
+  # outside the checkout). Keeps the newest BACKUP_KEEP_DAILY (7) days and,
   # when BACKUP_KEEP_MONTHLY > 0, that many first-of-month copies. Files are
   # 0600; set BACKUP_OWNER=uid:gid to hand them to the host user.
   backup:
@@ -217,12 +217,12 @@ services:
       PGDATABASE: ${POSTGRES_DB}
       PGUSER: ${POSTGRES_USER}
       PGPASSWORD: ${POSTGRES_PASSWORD}
-      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-14}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-7}
       BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-0}
       BACKUP_OWNER: ${BACKUP_OWNER:-}
     volumes:
       - cypher_minio_data:/minio:ro
-      - ${BACKUP_DIR:-./backups}:/backups
+      - ${BACKUP_DIR:-${HOME}/backups/cypher}:/backups
     depends_on:
       postgres:
         condition: service_healthy
