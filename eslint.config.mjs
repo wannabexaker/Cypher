@@ -19,6 +19,7 @@ const eslintConfig = [
       "coverage/**",
       "out/**",
       "build/**",
+      ".scratch/**",
       "next-env.d.ts",
     ],
   },
