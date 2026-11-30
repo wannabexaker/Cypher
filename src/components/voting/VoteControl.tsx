@@ -2,6 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { EyeOff, LoaderCircle, ShieldCheck } from "lucide-react";
+import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 
@@ -50,6 +51,12 @@ type VoteControlProps = {
   extraPayload?: Record<string, string>;
   contestId?: string;
   fingerprintRequired?: boolean;
+  // "pick" (battles): one button that picks this track to win its matchup.
+  // initialWinCount/initialLossCount are then this side's and the other
+  // side's picks.
+  mode?: "wl" | "pick";
+  // Pick mode: the viewer already picked the other track of the matchup.
+  pickedOtherSide?: boolean;
 };
 
 type VoteResponse = {
@@ -76,8 +83,12 @@ export function VoteControl({
   extraPayload,
   contestId,
   fingerprintRequired = false,
+  mode = "wl",
+  pickedOtherSide = false,
 }: VoteControlProps) {
   const reduceMotion = useReducedMotion();
+  const router = useRouter();
+  const pickMode = mode === "pick";
   const [winCount, setWinCount] = useState(initialWinCount);
   const [lossCount, setLossCount] = useState(initialLossCount);
   const [choice, setChoice] = useState<VoteChoice | undefined>(initialChoice);
@@ -88,9 +99,15 @@ export function VoteControl({
   // the line and announced it twice to screen readers. Seed `message` from
   // `initialChoice` so the confirmation persists across page refreshes.
   const [message, setMessage] = useState(
-    initialChoice
-      ? `You voted ${initialChoice === "WIN" ? "W" : "L"}.`
-      : "",
+    pickMode
+      ? initialChoice
+        ? "You picked this track."
+        : pickedOtherSide
+          ? "You picked the other track."
+          : ""
+      : initialChoice
+        ? `You voted ${initialChoice === "WIN" ? "W" : "L"}.`
+        : "",
   );
   const [turnstileToken, setTurnstileToken] = useState("");
   const [fingerprint, setFingerprint] = useState("");
@@ -100,7 +117,7 @@ export function VoteControl({
 
   const { total, winPct, lossPct } = getVoteSplit({ winCount, lossCount });
   const needsTurnstile = Boolean(turnstileSiteKey);
-  const voteLocked = Boolean(choice);
+  const voteLocked = Boolean(choice) || pickedOtherSide;
   const needsFingerprint = fingerprintRequired && canVote && !voteLocked;
 
   useEffect(() => {
@@ -187,12 +204,7 @@ export function VoteControl({
       });
       const payload = (await response.json()) as VoteResponse;
 
-      if (
-        !response.ok ||
-        payload.winCount === undefined ||
-        payload.lossCount === undefined ||
-        !payload.yourChoice
-      ) {
+      if (!response.ok || !payload.yourChoice) {
         // H20b: surface the "pick a contest" prompt explicitly so the user
         // doesn't get the generic error text when the room has multiple
         // active leaderboard contests and the caller didn't pass a contestId.
@@ -206,8 +218,19 @@ export function VoteControl({
         return;
       }
 
-      setWinCount(payload.winCount);
-      setLossCount(payload.lossCount);
+      if (pickMode) {
+        // The pick locks both tracks of the matchup and moves both counts:
+        // re-render the page from the server.
+        setChoice(payload.yourChoice);
+        setMessage("You picked this track.");
+        router.refresh();
+        return;
+      }
+      // The server only sends counts the caller is allowed to see.
+      if (payload.winCount !== undefined && payload.lossCount !== undefined) {
+        setWinCount(payload.winCount);
+        setLossCount(payload.lossCount);
+      }
       setChoice(payload.yourChoice);
       setMessage(`You voted ${payload.yourChoice === "WIN" ? "W" : "L"}.`);
     } catch {
@@ -227,10 +250,12 @@ export function VoteControl({
         <>
           <div className="flex items-center justify-between gap-3">
             <p className="font-mono text-[0.6875rem] font-bold tracking-[0.14em] text-muted-foreground uppercase">
-              Crowd verdict
+              {pickMode ? "Crowd picks" : "Crowd verdict"}
             </p>
             <p className="font-mono text-xs text-muted-foreground">
-              {total} {total === 1 ? "vote" : "votes"}
+              {pickMode
+                ? `${winCount} of ${total} ${total === 1 ? "pick" : "picks"}`
+                : `${total} ${total === 1 ? "vote" : "votes"}`}
             </p>
           </div>
 
@@ -262,14 +287,20 @@ export function VoteControl({
             </div>
           </div>
 
-          <div className="mt-2 flex items-center justify-between font-mono text-xs font-bold">
-            <span className={total === 0 ? "text-muted-foreground" : "text-lime"}>
-              W {winPct}%
-            </span>
-            <span className={total === 0 ? "text-muted-foreground" : "text-magenta"}>
-              L {lossPct}%
-            </span>
-          </div>
+          {pickMode ? (
+            <p className="mt-2 font-mono text-xs font-bold text-muted-foreground">
+              {total === 0 ? "No picks yet" : `${winPct}% of picks`}
+            </p>
+          ) : (
+            <div className="mt-2 flex items-center justify-between font-mono text-xs font-bold">
+              <span className={total === 0 ? "text-muted-foreground" : "text-lime"}>
+                {total === 0 ? "No votes yet" : `W ${winPct}%`}
+              </span>
+              <span className={total === 0 ? "text-muted-foreground" : "text-magenta"}>
+                {total === 0 ? "" : `L ${lossPct}%`}
+              </span>
+            </div>
+          )}
         </>
       ) : (
         countsHiddenLabel && (
@@ -280,9 +311,36 @@ export function VoteControl({
         )
       )}
 
+      {pickMode ? (
+        <div className="mt-4">
+          <Button
+            type="button"
+            className={cn("w-full", choice === "WIN" && "disabled:opacity-100")}
+            variant={choice === "WIN" ? "lime" : "outline"}
+            aria-pressed={choice === "WIN"}
+            disabled={
+              !canVote ||
+              pending ||
+              voteLocked ||
+              (needsFingerprint && !fingerprint) ||
+              (needsTurnstile && !turnstileToken)
+            }
+            onClick={() => void cast("WIN")}
+          >
+            {pending ? (
+              <LoaderCircle className="motion-safe:animate-spin" />
+            ) : choice === "WIN" ? (
+              "Your pick"
+            ) : (
+              "Pick this track"
+            )}
+          </Button>
+        </div>
+      ) : (
       <div className="mt-4 grid grid-cols-2 gap-3">
         <Button
           type="button"
+          className={cn(choice === "WIN" && "disabled:opacity-100")}
           variant={choice === "WIN" ? "lime" : "outline"}
           aria-label="Vote Win"
           aria-pressed={choice === "WIN"}
@@ -304,7 +362,7 @@ export function VoteControl({
           aria-pressed={choice === "LOSS"}
           className={cn(
             choice === "LOSS" &&
-              "border-magenta bg-magenta/15 text-magenta shadow-glow-magenta",
+              "border-magenta bg-magenta/15 text-magenta shadow-glow-magenta disabled:opacity-100",
           )}
           disabled={
             !canVote ||
@@ -318,6 +376,7 @@ export function VoteControl({
           {pending ? <LoaderCircle className="motion-safe:animate-spin" /> : "L"}
         </Button>
       </div>
+      )}
 
       {needsFingerprint && (
         <p

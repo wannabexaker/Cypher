@@ -14,12 +14,14 @@ import {
   VoteSecurityUnavailableError,
   VoteTurnstileError,
 } from "@/lib/cast-wl-vote";
+import { canManageChannel } from "@/lib/channels";
 import { bumpChannelActivity } from "@/lib/contests";
 import {
   findChannelMembership,
   resolveChannelIdentity,
 } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
+import { canSeeContestResults } from "@/lib/results-visibility";
 import { castBattleVoteSchema } from "@/lib/validation/battle";
 import { channelCodeSchema } from "@/lib/validation/channels";
 import { getVoteSplit } from "@/lib/votes";
@@ -49,13 +51,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid vote details." }, { status: 400 });
   }
+  // A battle vote picks the track that should win the matchup.
+  if (parsed.data.choice !== "WIN") {
+    return NextResponse.json(
+      { error: "In a battle you pick the track you want to win." },
+      { status: 400 },
+    );
+  }
 
   const channel = await prisma.channel.findUnique({
     where: { code: parsedCode.data },
     select: {
       id: true,
+      hostId: true,
       allowGuestVotes: true,
       requireLoginToVote: true,
+      resultsVisibility: true,
     },
   });
   if (!channel) {
@@ -165,14 +176,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       fingerprint: parsed.data.fingerprint,
       turnstileToken: parsed.data.turnstileToken,
       contestId: contest.id,
-      // Battle verdicts are W/L per track, so the two sides of a matchup need
-      // independent dedupe keys. The submission segment still guarantees one
-      // immutable vote per identity for each track.
-      dedupeKeyForIdentity: (identityKey) =>
-        `m:${matchup.id}:s:${parsed.data.submissionId}:${identityKey}`,
-      legacyDedupeKeysForIdentity: (identityKey) => [
-        `m:${matchup.id}:${identityKey}`,
-      ],
+      // One pick per matchup and identity. Earlier per-track W/L votes in the
+      // same matchup (before picks) also count as the identity's vote.
+      dedupeKeyForIdentity: (identityKey) => `m:${matchup.id}:${identityKey}`,
+      legacyDedupeKeysForIdentity: (identityKey) =>
+        [matchup.submissionAId, matchup.submissionBId]
+          .filter((id): id is string => Boolean(id))
+          .map((id) => `m:${matchup.id}:s:${id}:${identityKey}`),
+      lockAcrossSubmissions: true,
       tallyWhere: { matchupId: matchup.id },
     });
 
@@ -180,14 +191,33 @@ export async function POST(request: NextRequest, context: RouteContext) {
       await bumpChannelActivity(prisma, channel.id);
     }
 
+    // Counts go back only to callers who may see them.
+    const showCounts = canSeeContestResults({
+      visibility: channel.resultsVisibility,
+      contestStatus: contest.status,
+      votingClosesAt: contest.votingClosesAt,
+      isModerator:
+        membership.role === "HOST" ||
+        membership.role === "MODERATOR" ||
+        Boolean(
+          identity.user && canManageChannel(identity.user, { hostId: channel.hostId }),
+        ),
+    });
+
     return NextResponse.json(
       {
         matchupId: matchup.id,
-        submissionId: parsed.data.submissionId,
-        winCount: result.winCount,
-        lossCount: result.lossCount,
-        total: result.total,
-        winPct: getVoteSplit(result).winPct,
+        // The track this identity picked (may differ from the request when
+        // the matchup was already picked).
+        submissionId: result.submissionId,
+        ...(showCounts
+          ? {
+              winCount: result.winCount,
+              lossCount: result.lossCount,
+              total: result.total,
+              winPct: getVoteSplit(result).winPct,
+            }
+          : {}),
         yourChoice: result.choice,
         locked: result.locked,
       },

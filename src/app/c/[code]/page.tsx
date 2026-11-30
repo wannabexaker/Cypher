@@ -41,6 +41,7 @@ import {
   readGuestToken,
 } from "@/lib/guest-session";
 import { prisma } from "@/lib/prisma";
+import { canSeeRoomStandings } from "@/lib/results-visibility";
 import { getCurrentUser } from "@/lib/session";
 import { canManageChannel } from "@/lib/channels";
 import {
@@ -503,16 +504,18 @@ export default async function ChannelRoomPage({ params }: PageProps) {
                 cross-contest standings.
               */}
               <PastContestsBrowser channelKey={channel.code} />
-              <div className="grid gap-6 lg:grid-cols-2">
-                <ModeStandingsTable
-                  title="Battle standings"
-                  rows={battleStandingsRows}
-                />
-                <ModeStandingsTable
-                  title="Leaderboard standings"
-                  rows={leaderboardStandingsRows}
-                />
-              </div>
+              {canSeeRoomStandings(channel.resultsVisibility, isHostOrModerator) && (
+                <div className="grid gap-6 lg:grid-cols-2">
+                  <ModeStandingsTable
+                    title="Battle standings"
+                    rows={battleStandingsRows}
+                  />
+                  <ModeStandingsTable
+                    title="Leaderboard standings"
+                    rows={leaderboardStandingsRows}
+                  />
+                </div>
+              )}
             </section>
           </div>
         </div>

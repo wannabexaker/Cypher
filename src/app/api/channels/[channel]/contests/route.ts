@@ -10,6 +10,7 @@ import {
 } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { bracketSeedOrder } from "@/lib/battle-score";
 import { canManageChannel, canModerateChannel } from "@/lib/channels";
 import {
   findChannelMembership,
@@ -307,9 +308,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
           select: { id: true },
         });
 
+        // Standard bracket order (1v8, 4v5, 2v7, 3v6 for 8): the top two
+        // seeds can only meet in the final.
+        const seedOrder = bracketSeedOrder(bracketSize);
         const pairs = Array.from({ length: bracketSize / 2 }, (_, index) => {
-          const left = seeded[index];
-          const right = seeded[bracketSize - 1 - index];
+          const left = seeded[seedOrder[index * 2] - 1];
+          const right = seeded[seedOrder[index * 2 + 1] - 1];
           return {
             roundId: round.id,
             position: index,

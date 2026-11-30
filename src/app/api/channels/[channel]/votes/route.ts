@@ -15,6 +15,7 @@ import {
   VoteSecurityUnavailableError,
   VoteTurnstileError,
 } from "@/lib/cast-wl-vote";
+import { canManageChannel } from "@/lib/channels";
 import {
   bumpChannelActivity,
   getActiveContestsForMode,
@@ -24,6 +25,7 @@ import {
   resolveChannelIdentity,
 } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
+import { canSeeContestResults } from "@/lib/results-visibility";
 import { channelCodeSchema } from "@/lib/validation/channels";
 import { castVoteSchema } from "@/lib/validation/votes";
 import { getVoteSplit } from "@/lib/votes";
@@ -58,10 +60,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
     where: { code: parsedCode.data },
     select: {
       id: true,
+      hostId: true,
       status: true,
       votingClosesAt: true,
       allowGuestVotes: true,
       requireLoginToVote: true,
+      resultsVisibility: true,
     },
   });
   if (!channel) {
@@ -269,19 +273,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
             matchupId: null,
             trackVoteRoundId: null,
           },
-      updateAfterVote: async (transaction, counts) => {
-        // H20a: ContestParticipant is the per-contest source of truth. The
-        // denormalised Submission counter mirror is gone — concurrent
-        // contests can't share one counter without lying to one of them.
+      updateAfterVote: async (transaction, vote) => {
+        // H20a: ContestParticipant is the per-contest source of truth.
+        // Atomic increments: concurrent votes on one track never overwrite
+        // each other's count.
         await transaction.contestParticipant.updateMany({
           where: {
             contestId: activeContestId,
             submissionId: submission.id,
           },
-          data: {
-            wins: counts.winCount,
-            losses: counts.lossCount,
-          },
+          data:
+            vote.choice === "WIN"
+              ? { wins: { increment: 1 } }
+              : { losses: { increment: 1 } },
         });
       },
     });
@@ -290,14 +294,33 @@ export async function POST(request: NextRequest, context: RouteContext) {
       await bumpChannelActivity(prisma, channel.id);
     }
 
+    // Counts go back only to callers who may see them; hidden results must
+    // not leak through the vote response.
+    const showCounts = canSeeContestResults({
+      visibility: channel.resultsVisibility,
+      contestStatus: ContestStatus.VOTING_OPEN,
+      votingClosesAt: activeVotingClosesAt,
+      isModerator:
+        membership.role === "HOST" ||
+        membership.role === "MODERATOR" ||
+        Boolean(
+          identity.user && canManageChannel(identity.user, { hostId: channel.hostId }),
+        ),
+    });
+    const visibleCounts = showCounts
+      ? {
+          winCount: result.winCount,
+          lossCount: result.lossCount,
+          total: result.total,
+          winPct: getVoteSplit(result).winPct,
+        }
+      : {};
+
     return NextResponse.json(
       {
         submissionId: submission.id,
         contestId: activeContestId,
-        winCount: result.winCount,
-        lossCount: result.lossCount,
-        total: result.total,
-        winPct: getVoteSplit(result).winPct,
+        ...visibleCounts,
         yourChoice: result.choice,
         locked: result.locked,
       },

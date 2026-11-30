@@ -6,12 +6,12 @@ import {
 } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { matchupScores } from "@/lib/battle-score";
 import { canManageChannel, resolveChannelByParam } from "@/lib/channels";
 import { bumpChannelActivity } from "@/lib/contests";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/session";
 import { closeBattleRoundSchema } from "@/lib/validation/battle";
-import { compareWinRatio, hasSameWinRatio } from "@/lib/votes";
 
 export const runtime = "nodejs";
 
@@ -137,7 +137,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   const tiedMatchupIds: string[] = [];
-  const decided: Array<{ matchupId: string; winnerSubmissionId: string }> = [];
+  const decided: Array<{
+    matchupId: string;
+    winnerSubmissionId: string;
+    loserSubmissionId: string;
+  }> = [];
 
   for (const matchup of round.matchups) {
     if (
@@ -159,7 +163,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
       lossCount: 0,
     };
 
-    if (hasSameWinRatio(sideA, sideB)) {
+    const scores = matchupScores(sideA, sideB);
+    const loserOf = (winnerId: string) =>
+      winnerId === matchup.submissionAId
+        ? (matchup.submissionBId as string)
+        : matchup.submissionAId;
+
+    if (scores.a === scores.b) {
       const picked = picks.get(matchup.id);
       if (!picked) {
         tiedMatchupIds.push(matchup.id);
@@ -171,16 +181,20 @@ export async function POST(request: NextRequest, context: RouteContext) {
           { status: 400 },
         );
       }
-      decided.push({ matchupId: matchup.id, winnerSubmissionId: picked });
+      decided.push({
+        matchupId: matchup.id,
+        winnerSubmissionId: picked,
+        loserSubmissionId: loserOf(picked),
+      });
       continue;
     }
 
+    const winnerSubmissionId =
+      scores.a > scores.b ? matchup.submissionAId : matchup.submissionBId;
     decided.push({
       matchupId: matchup.id,
-      winnerSubmissionId:
-        compareWinRatio(sideA, sideB) > 0
-          ? matchup.submissionAId
-          : matchup.submissionBId,
+      winnerSubmissionId,
+      loserSubmissionId: loserOf(winnerSubmissionId),
     });
   }
 
@@ -215,6 +229,26 @@ export async function POST(request: NextRequest, context: RouteContext) {
           where: { id: round.id },
           data: { status: RoundStatus.CLOSED },
         });
+
+        // Per-mode battle standings: a matchup won or lost counts once, and a
+        // loser is out in this round. The final also fixes ranks 1 and 2.
+        if (round.contestId) {
+          const isFinal = decided.length === 1;
+          for (const item of decided) {
+            await transaction.contestParticipant.updateMany({
+              where: { contestId: round.contestId, submissionId: item.winnerSubmissionId },
+              data: { wins: { increment: 1 }, ...(isFinal ? { rank: 1 } : {}) },
+            });
+            await transaction.contestParticipant.updateMany({
+              where: { contestId: round.contestId, submissionId: item.loserSubmissionId },
+              data: {
+                losses: { increment: 1 },
+                eliminatedRound: round.roundNumber,
+                ...(isFinal ? { rank: 2 } : {}),
+              },
+            });
+          }
+        }
 
         let championSubmissionId: string | null = null;
         let completed = false;
@@ -277,7 +311,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
             entityId: round.id,
             metadata: {
               roundNumber: round.roundNumber,
-              winners: decided,
+              channelId: channel.id,
+              winners: decided.map(({ matchupId, winnerSubmissionId }) => ({
+                matchupId,
+                winnerSubmissionId,
+              })),
               completed,
               championSubmissionId,
               nextRoundId,

@@ -14,7 +14,6 @@ import { getClientIp } from "@/lib/request";
 import { verifyTurnstile } from "@/lib/turnstile";
 
 const DEFAULT_VOTE_IP_CAP = 40;
-const MAX_TRANSACTION_ATTEMPTS = 3;
 
 export class VoteIpCapError extends Error {}
 export class VoteTurnstileError extends Error {}
@@ -44,14 +43,19 @@ type CastWlVoteInput = {
   turnstileToken?: string;
   dedupeKeyForIdentity: (identityKey: string) => string;
   legacyDedupeKeysForIdentity?: (identityKey: string) => string[];
+  // Battle picks: one vote per matchup, whichever track it is for. Any earlier
+  // vote by this identity in the vote context locks it.
+  lockAcrossSubmissions?: boolean;
   roundId?: string;
   matchupId?: string;
   trackVoteRoundId?: string; // H13: for track round voting
   contestId?: string; // H16a: stamp the owning contest when one is active
   tallyWhere?: Prisma.VoteWhereInput;
+  // Runs inside the vote's transaction, only when a new vote was stored. Use
+  // atomic increments: concurrent votes commit independently.
   updateAfterVote?: (
     transaction: Prisma.TransactionClient,
-    counts: { winCount: number; lossCount: number; total: number },
+    vote: { choice: VoteChoice },
   ) => Promise<void>;
   auditMetadata?: Record<string, unknown>;
 };
@@ -60,10 +64,27 @@ export type CastWlVoteResult = {
   created: boolean;
   locked: boolean;
   choice: VoteChoice;
+  // The track the identity's vote is on (differs from the request when a
+  // battle matchup was already picked).
+  submissionId: string;
   winCount: number;
   lossCount: number;
   total: number;
 };
+
+async function tallyFor(
+  submissionId: string,
+  tallyWhere: Prisma.VoteWhereInput | undefined,
+) {
+  const grouped = await prisma.vote.groupBy({
+    by: ["choice"],
+    where: { submissionId, isValid: true, ...(tallyWhere ?? {}) },
+    _count: { _all: true },
+  });
+  const winCount = grouped.find((group) => group.choice === "WIN")?._count._all ?? 0;
+  const lossCount = grouped.find((group) => group.choice === "LOSS")?._count._all ?? 0;
+  return { winCount, lossCount, total: winCount + lossCount };
+}
 
 export async function castWlVote(input: CastWlVoteInput): Promise<CastWlVoteResult> {
   const clientIp = getClientIp(input.request);
@@ -120,6 +141,7 @@ export async function castWlVote(input: CastWlVoteInput): Promise<CastWlVoteResu
     }
     throw error;
   }
+
   const dedupeKey = input.dedupeKeyForIdentity(voterIdentity);
   const acceptedDedupeKeys = [
     dedupeKey,
@@ -136,31 +158,42 @@ export async function castWlVote(input: CastWlVoteInput): Promise<CastWlVoteResu
             trackVoteRoundId: null,
           }
         : {};
-  const membershipVoteWhere: Prisma.VoteWhereInput = {
-    channelId: input.channelId,
-    submissionId: input.submissionId,
-    ...voteContextWhere,
-    ...(input.identity.user
-      ? { voterUserId: input.identity.user.id }
-      : { cookieToken: guestToken }),
-  };
+  const submissionScope: Prisma.VoteWhereInput = input.lockAcrossSubmissions
+    ? {}
+    : { submissionId: input.submissionId };
   const existingVoteWhere: Prisma.VoteWhereInput = {
     OR: [
+      { dedupeKey: { in: acceptedDedupeKeys }, ...submissionScope },
       {
-        dedupeKey: { in: acceptedDedupeKeys },
-        submissionId: input.submissionId,
+        channelId: input.channelId,
+        ...submissionScope,
+        ...voteContextWhere,
+        ...(input.identity.user
+          ? { voterUserId: input.identity.user.id }
+          : { cookieToken: guestToken }),
       },
-      membershipVoteWhere,
     ],
   };
 
-  const priorVote = await prisma.vote.findFirst({
-    where: existingVoteWhere,
-    select: { choice: true },
+  const lockedResult = async (existing: {
+    choice: VoteChoice;
+    submissionId: string;
+  }): Promise<CastWlVoteResult> => ({
+    created: false,
+    locked: true,
+    choice: existing.choice,
+    submissionId: existing.submissionId,
+    ...(await tallyFor(existing.submissionId, input.tallyWhere)),
   });
 
+  // Votes are immutable: a repeat returns the stored vote, without Turnstile.
+  const priorVote = await prisma.vote.findFirst({
+    where: existingVoteWhere,
+    select: { choice: true, submissionId: true },
+  });
+  if (priorVote) return lockedResult(priorVote);
+
   if (
-    !priorVote &&
     !(await verifyTurnstile({
       token: input.turnstileToken,
       remoteIp: clientIp ?? undefined,
@@ -171,111 +204,91 @@ export async function castWlVote(input: CastWlVoteInput): Promise<CastWlVoteResu
 
   const userAgent = input.request.headers.get("user-agent")?.slice(0, 512) ?? null;
   const voteIpCap = getVoteIpCap();
+  // The per-network cap applies to one contest (or, for legacy votes without
+  // one, the room): a reusable room must not lock out regulars or households
+  // after a few events.
+  const ipScope: Prisma.VoteWhereInput = input.contestId
+    ? { contestId: input.contestId }
+    : { channelId: input.channelId };
+  const ipLockKey = `vote-ip:${input.contestId ?? input.channelId}:${ipHash}`;
 
-  for (let attempt = 0; attempt < MAX_TRANSACTION_ATTEMPTS; attempt += 1) {
-    try {
-      return await prisma.$transaction(
-        async (transaction) => {
-          const existing = await transaction.vote.findFirst({
-            where: existingVoteWhere,
-            select: { choice: true },
-          });
+  // READ COMMITTED: the unique dedupeKey is the final guard against double
+  // votes, counters move by atomic increments, and an advisory lock keyed on
+  // (contest, network) serializes only votes from the same network so the
+  // cap cannot be raced. Votes from different viewers never conflict.
+  try {
+    await prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${ipLockKey}))`;
 
-          if (!existing) {
-            const votesFromIp = await transaction.vote.count({
-              where: {
-                channelId: input.channelId,
-                ipHash,
-                isValid: true,
-              },
-            });
-            if (votesFromIp >= voteIpCap) throw new VoteIpCapError();
-          }
+      const votesFromIp = await transaction.vote.count({
+        where: { ...ipScope, ipHash, isValid: true },
+      });
+      if (votesFromIp >= voteIpCap) throw new VoteIpCapError();
 
-          if (!existing) {
-            await transaction.vote.create({
-              data: {
-                channelId: input.channelId,
-                submissionId: input.submissionId,
-                roundId: input.roundId,
-                matchupId: input.matchupId,
-                trackVoteRoundId: input.trackVoteRoundId,
-                contestId: input.contestId,
-                voterUserId: input.identity.user?.id ?? null,
-                ipHash,
-                fingerprintHash,
-                cookieToken: input.identity.guestToken,
-                userAgent,
-                dedupeKey,
-                choice: input.choice,
-                isValid: true,
-              },
-            });
-          }
-
-          const grouped = await transaction.vote.groupBy({
-            by: ["choice"],
-            where: {
-              submissionId: input.submissionId,
-              isValid: true,
-              ...(input.tallyWhere ?? {}),
-            },
-            _count: { _all: true },
-          });
-          const winCount =
-            grouped.find((group) => group.choice === "WIN")?._count._all ?? 0;
-          const lossCount =
-            grouped.find((group) => group.choice === "LOSS")?._count._all ?? 0;
-          const total = winCount + lossCount;
-
-          if (!existing && input.updateAfterVote) {
-            await input.updateAfterVote(transaction, { winCount, lossCount, total });
-          }
-
-          if (!existing) {
-            await transaction.auditLog.create({
-              data: {
-                actorUserId: input.identity.user?.id ?? null,
-                action: "vote.cast",
-                entityType: "submission",
-                entityId: input.submissionId,
-                ipHash,
-                metadata: {
-                  channelId: input.channelId,
-                  submissionId: input.submissionId,
-                  memberId: input.membershipId,
-                  choice: input.choice,
-                  ...(input.roundId ? { roundId: input.roundId } : {}),
-                  ...(input.matchupId ? { matchupId: input.matchupId } : {}),
-                  ...(input.trackVoteRoundId ? { trackVoteRoundId: input.trackVoteRoundId } : {}),
-                  ...(input.auditMetadata ?? {}),
-                },
-              },
-            });
-          }
-
-          return {
-            created: existing === null,
-            locked: existing !== null,
-            choice: existing?.choice ?? input.choice,
-            winCount,
-            lossCount,
-            total,
-          };
+      await transaction.vote.create({
+        data: {
+          channelId: input.channelId,
+          submissionId: input.submissionId,
+          roundId: input.roundId,
+          matchupId: input.matchupId,
+          trackVoteRoundId: input.trackVoteRoundId,
+          contestId: input.contestId,
+          voterUserId: input.identity.user?.id ?? null,
+          ipHash,
+          fingerprintHash,
+          cookieToken: input.identity.guestToken,
+          userAgent,
+          dedupeKey,
+          choice: input.choice,
+          isValid: true,
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      );
-    } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        (error.code === "P2034" || error.code === "P2002") &&
-        attempt < MAX_TRANSACTION_ATTEMPTS - 1
-      ) {
-        continue;
+      });
+
+      if (input.updateAfterVote) {
+        await input.updateAfterVote(transaction, { choice: input.choice });
       }
-      throw error;
+
+      await transaction.auditLog.create({
+        data: {
+          actorUserId: input.identity.user?.id ?? null,
+          action: "vote.cast",
+          entityType: "submission",
+          entityId: input.submissionId,
+          ipHash,
+          metadata: {
+            channelId: input.channelId,
+            submissionId: input.submissionId,
+            memberId: input.membershipId,
+            choice: input.choice,
+            ...(input.roundId ? { roundId: input.roundId } : {}),
+            ...(input.matchupId ? { matchupId: input.matchupId } : {}),
+            ...(input.trackVoteRoundId ? { trackVoteRoundId: input.trackVoteRoundId } : {}),
+            ...(input.auditMetadata ?? {}),
+          },
+        },
+      });
+    });
+  } catch (error) {
+    // A concurrent request from the same identity won the unique dedupeKey:
+    // report the vote that was stored.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      const stored = await prisma.vote.findFirst({
+        where: existingVoteWhere,
+        select: { choice: true, submissionId: true },
+      });
+      if (stored) return lockedResult(stored);
     }
+    throw error;
   }
 
-  throw new Error("Unable to record this vote right now.");
+  return {
+    created: true,
+    locked: false,
+    choice: input.choice,
+    submissionId: input.submissionId,
+    ...(await tallyFor(input.submissionId, input.tallyWhere)),
+  };
 }

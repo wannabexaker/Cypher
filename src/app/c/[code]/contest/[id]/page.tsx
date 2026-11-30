@@ -1,9 +1,5 @@
-import {
-  ContestMode,
-  ContestStatus,
-  ResultsVisibility,
-} from "@prisma/client";
-import type { ChannelStatus } from "@prisma/client";
+import { ContestMode, ContestStatus } from "@prisma/client";
+import type { ChannelStatus, ResultsVisibility } from "@prisma/client";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -20,11 +16,17 @@ import { RoomBanner } from "@/components/notifications/RoomBanner";
 import { TrackPlayer } from "@/components/submissions/TrackPlayer";
 import { buttonVariants } from "@/components/ui/button";
 import { VoteControl } from "@/components/voting/VoteControl";
+import { matchupScores } from "@/lib/battle-score";
 import { getBattleState } from "@/lib/battles";
 import { canManageChannel } from "@/lib/channels";
 import { parseRankingSnapshot } from "@/lib/contests";
+import { compareWinRatio } from "@/lib/votes";
 import { GUEST_COOKIE_NAME, readGuestToken } from "@/lib/guest-session";
 import { prisma } from "@/lib/prisma";
+import {
+  canSeeContestResults,
+  hiddenResultsLabel,
+} from "@/lib/results-visibility";
 import { getCurrentUser } from "@/lib/session";
 import { channelCodeSchema } from "@/lib/validation/channels";
 
@@ -65,6 +67,7 @@ export default async function ContestRoomPage({ params }: PageProps) {
       status: true,
       allowGuestUploads: true,
       allowGuestVotes: true,
+      resultsVisibility: true,
     },
   });
   if (!channel) notFound();
@@ -81,7 +84,6 @@ export default async function ContestRoomPage({ params }: PageProps) {
       votingClosesAt: true,
       championSubmissionId: true,
       rankingSnapshot: true,
-      resultsVisibility: true,
       createdAt: true,
       completedAt: true,
     },
@@ -120,21 +122,15 @@ export default async function ContestRoomPage({ params }: PageProps) {
     contest.votingClosesAt && contest.votingClosesAt.getTime() <= Date.now(),
   );
 
-  // Per-contest results-visibility gate. The Contest copy of `resultsVisibility`
-  // is the source of truth; host/mod always see counts. AFTER_CLOSE reveals
-  // when the timer has expired OR the contest is COMPLETED; HIDDEN reveals
-  // only once COMPLETED.
-  const canSeeCounts =
-    contest.resultsVisibility === ResultsVisibility.LIVE ||
-    (contest.resultsVisibility === ResultsVisibility.AFTER_CLOSE &&
-      (votingClosed || contestCompleted)) ||
-    (contest.resultsVisibility === ResultsVisibility.HIDDEN &&
-      contestCompleted) ||
-    callerIsHostOrModerator;
-  const countsHiddenLabel =
-    contest.resultsVisibility === ResultsVisibility.HIDDEN
-      ? "Results reveal when the host finalizes this contest."
-      : "Results reveal when voting closes.";
+  // The room's results setting decides what the crowd sees (counts, order,
+  // podium, champion); the people running the room always see everything.
+  const canSeeCounts = canSeeContestResults({
+    visibility: channel.resultsVisibility,
+    contestStatus: contest.status,
+    votingClosesAt: contest.votingClosesAt,
+    isModerator: callerIsHostOrModerator,
+  });
+  const countsHiddenLabel = hiddenResultsLabel(channel.resultsVisibility);
 
   const modeLabel = contest.mode === ContestMode.BATTLE ? "Battle" : "Leaderboard";
   const numberLabel = contest.number ? `#${contest.number}` : "";
@@ -234,7 +230,7 @@ export default async function ContestRoomPage({ params }: PageProps) {
           user={user}
           guestToken={guestToken}
           turnstileSiteKey={turnstileSiteKey}
-          contestResultsVisibility={contest.resultsVisibility}
+          contestResultsVisibility={channel.resultsVisibility}
           contestCompleted={contestCompleted}
           completedAt={contest.completedAt}
         />
@@ -288,6 +284,7 @@ async function LeaderboardContestBody({
 }: LeaderboardContestBodyProps) {
   const participants = await prisma.contestParticipant.findMany({
     where: { contestId },
+    orderBy: [{ seed: "asc" }, { submission: { createdAt: "asc" } }],
     select: {
       wins: true,
       losses: true,
@@ -368,13 +365,21 @@ async function LeaderboardContestBody({
               losses: entry.losses,
             };
           })
+          // Same ordering rule as finalize, so the live order never disagrees
+          // with the frozen one. Hidden results keep the neutral entry order,
+          // so the list cannot give away who is leading.
           .sort((a, b) => {
-            if (b.winPct !== a.winPct) return b.winPct - a.winPct;
+            if (!canSeeCounts) return 0;
+            const ratioOrder = compareWinRatio(
+              { winCount: b.wins, lossCount: b.losses },
+              { winCount: a.wins, lossCount: a.losses },
+            );
+            if (ratioOrder !== 0) return ratioOrder;
             return b.wins + b.losses - (a.wins + a.losses);
           })
           .map((entry, index) => ({ ...entry, rank: index + 1 }));
 
-  const podiumEntries = liveEntries.slice(0, 3).map((entry) => ({
+  const podiumEntries = (canSeeCounts ? liveEntries.slice(0, 3) : []).map((entry) => ({
     rank: entry.rank,
     artistName: entry.artistName,
     trackTitle: entry.trackTitle,
@@ -446,7 +451,7 @@ async function LeaderboardContestBody({
         <div>
           <p className="section-kicker">Tracks</p>
           <h2 className="mt-4 text-2xl font-bold text-foreground">
-            Cast your votes
+            {contestCompleted ? "Final tracks" : "Cast your votes"}
           </h2>
 
           {orderedParticipants.length === 0 ? (
@@ -458,7 +463,9 @@ async function LeaderboardContestBody({
               {orderedParticipants.map((entry, index) => {
                 const sub = entry.submission;
                 const isChampion =
-                  contestCompleted && sub.id === championSubmissionId;
+                  canSeeCounts &&
+                  contestCompleted &&
+                  sub.id === championSubmissionId;
                 return (
                   <li
                     key={sub.id}
@@ -470,9 +477,11 @@ async function LeaderboardContestBody({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="flex items-center gap-2 font-bold text-foreground">
-                        <span className="font-mono text-xs text-muted-foreground">
-                          #{liveEntries[index]?.rank ?? index + 1}
-                        </span>
+                        {canSeeCounts && (
+                          <span className="font-mono text-xs text-muted-foreground">
+                            #{liveEntries[index]?.rank ?? index + 1}
+                          </span>
+                        )}
                         {sub.artistName} — {sub.trackTitle}
                         {isChampion && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-lime/30 bg-lime/10 px-2 py-0.5 font-mono text-[0.625rem] font-bold tracking-[0.12em] text-lime uppercase">
@@ -529,6 +538,7 @@ async function LeaderboardContestBody({
             </ul>
           )}
 
+          {canSeeCounts && (
           <div className="mt-10">
             <LeaderboardRankings
               entries={liveEntries.map((entry) => ({
@@ -544,6 +554,7 @@ async function LeaderboardContestBody({
               countsHiddenLabel={countsHiddenLabel}
             />
           </div>
+          )}
         </div>
 
         <aside className="space-y-6">
@@ -768,9 +779,7 @@ async function BattleContestBody({
         <div className="overflow-x-auto pb-2">
           {!canSeeCounts && (
             <p className="mb-4 rounded-md border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
-              {contestResultsVisibility === ResultsVisibility.HIDDEN
-                ? "Results reveal when the host finalizes this contest."
-                : "Results reveal when this contest is finalized."}
+              {hiddenResultsLabel(contestResultsVisibility)}
             </p>
           )}
           {battle.rounds.length === 0 ? (
@@ -819,8 +828,34 @@ async function BattleContestBody({
                               if (!side) return null;
                               const isWinner =
                                 matchup.winnerSubmissionId === entry.id;
-                              const ownChoice =
-                                battle.ownChoices[matchup.id]?.[entry.id];
+                              // One pick per matchup. Older per-track votes
+                              // count too: an L on the other side is a pick
+                              // for this one.
+                              const otherId =
+                                entry.id === matchup.submissionA?.id
+                                  ? matchup.submissionB?.id
+                                  : matchup.submissionA?.id;
+                              const ownInMatchup =
+                                battle.ownChoices[matchup.id] ?? {};
+                              const pickedThis =
+                                ownInMatchup[entry.id] === "WIN" ||
+                                (otherId !== undefined &&
+                                  ownInMatchup[otherId] === "LOSS");
+                              const pickedOther =
+                                !pickedThis &&
+                                Object.keys(ownInMatchup).length > 0;
+                              const scores = matchupScores(
+                                matchup.sideA,
+                                matchup.sideB ?? { winCount: 0, lossCount: 0 },
+                              );
+                              const thisScore =
+                                entry.id === matchup.submissionA?.id
+                                  ? scores.a
+                                  : scores.b;
+                              const otherScore =
+                                entry.id === matchup.submissionA?.id
+                                  ? scores.b
+                                  : scores.a;
                               // H20a: BATTLE matchup voting requires an open
                               // round + an open matchup + the contest itself
                               // being VOTING_OPEN and not past its timer.
@@ -852,14 +887,19 @@ async function BattleContestBody({
                                   <VoteControl
                                     code={channelCode}
                                     submissionId={entry.id}
+                                    mode="pick"
+                                    pickedOtherSide={pickedOther}
                                     initialWinCount={
-                                      canSeeCounts ? side.winCount : 0
+                                      canSeeCounts ? thisScore : 0
                                     }
                                     initialLossCount={
-                                      canSeeCounts ? side.lossCount : 0
+                                      canSeeCounts ? otherScore : 0
                                     }
-                                    initialChoice={ownChoice}
+                                    initialChoice={
+                                      pickedThis ? "WIN" : undefined
+                                    }
                                     canVote={canVote}
+                                    showCounts={canSeeCounts}
                                     disabledReason={
                                       matchupVotingClosed
                                         ? "Voting has closed for this contest."
