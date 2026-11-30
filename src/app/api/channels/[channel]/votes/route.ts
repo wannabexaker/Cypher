@@ -143,7 +143,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   if (parsed.data.contestId) {
     const contest = await prisma.contest.findFirst({
-      where: { id: parsed.data.contestId, channelId: channel.id },
+      // Battle contests vote per matchup through /battles/votes; a battle id
+      // here would store a vote outside any matchup and skew its standings.
+      where: {
+        id: parsed.data.contestId,
+        channelId: channel.id,
+        mode: ContestMode.LEADERBOARD,
+      },
       select: { id: true, status: true, votingClosesAt: true },
     });
     if (!contest) {

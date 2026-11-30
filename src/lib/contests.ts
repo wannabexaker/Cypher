@@ -224,13 +224,20 @@ export async function runLeaderboardFinalize(
   prisma: PrismaClient,
   input: RunLeaderboardFinalizeInput,
 ): Promise<LeaderboardFinalizeResult> {
+  // Only this contest's entries compete. A track approved after the contest
+  // started (and so never votable in it) must not be ranked, let alone crowned.
   const submissions = await prisma.submission.findMany({
-    where: { channelId: input.channelId, status: SubmissionStatus.APPROVED },
+    where: {
+      channelId: input.channelId,
+      status: SubmissionStatus.APPROVED,
+      contestEntries: { some: { contestId: input.contestId } },
+    },
     select: {
       id: true,
       createdAt: true,
       roundResultMode: true,
       trackVoteRounds: {
+        where: { contestId: input.contestId },
         select: { id: true, advances: true },
       },
     },
