@@ -87,6 +87,7 @@ export async function createChannelWithUniqueCode({
     visibility: "PUBLIC" | "UNLISTED";
     resultsVisibility: "LIVE" | "AFTER_CLOSE" | "HIDDEN";
     allowGuestUploads: boolean;
+    allowGuestVotes: boolean;
   };
 }) {
   for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt += 1) {

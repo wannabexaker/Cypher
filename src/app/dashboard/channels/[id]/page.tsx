@@ -79,6 +79,7 @@ export default async function ManageChannelPage({ params }: PageProps) {
       visibility: true,
       resultsVisibility: true,
       allowGuestUploads: true,
+      allowGuestVotes: true,
       status: true,
       hostId: true,
       members: {
@@ -453,6 +454,7 @@ export default async function ManageChannelPage({ params }: PageProps) {
               visibility: channel.visibility,
               resultsVisibility: channel.resultsVisibility,
               allowGuestUploads: channel.allowGuestUploads,
+              allowGuestVotes: channel.allowGuestVotes,
             }}
           />
         </div>

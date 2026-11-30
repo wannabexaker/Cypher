@@ -29,6 +29,7 @@ export function CreateChannelForm() {
         description: formData.get("description"),
         rules: formData.get("rules"),
         allowGuestUploads: formData.get("allowGuestUploads") === "on",
+        allowGuestVotes: formData.get("allowGuestVotes") === "on",
       }),
     });
 

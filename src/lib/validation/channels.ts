@@ -38,6 +38,7 @@ const editableChannelFieldsSchema = z.object({
     ResultsVisibility.HIDDEN,
   ]),
   allowGuestUploads: z.boolean(),
+  allowGuestVotes: z.boolean(),
 });
 
 export const createChannelSchema = editableChannelFieldsSchema.extend({
@@ -52,6 +53,7 @@ export const createChannelSchema = editableChannelFieldsSchema.extend({
     ])
     .default(ResultsVisibility.LIVE),
   allowGuestUploads: z.boolean().default(false),
+  allowGuestVotes: z.boolean().default(true),
 });
 
 export const updateChannelSchema = editableChannelFieldsSchema

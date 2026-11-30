@@ -10,6 +10,7 @@ export type ChannelFieldValues = {
   visibility: "PUBLIC" | "UNLISTED";
   resultsVisibility: "LIVE" | "AFTER_CLOSE" | "HIDDEN";
   allowGuestUploads: boolean;
+  allowGuestVotes: boolean;
 };
 
 type ChannelFormFieldsProps = {
@@ -130,10 +131,28 @@ export function ChannelFormFields({ values }: ChannelFormFieldsProps) {
         />
         <span>
           <span className="block text-sm font-bold text-foreground">
-            Allow guest members
+            Guests can submit tracks
           </span>
           <span className="mt-1 block text-xs leading-5 text-muted-foreground">
-            Guests can join with a display name and can upload tracks if this is enabled.
+            People without an account can join with a display name and submit a track.
+          </span>
+        </span>
+      </label>
+
+      <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-md border border-border bg-background px-4 py-3">
+        <input
+          type="checkbox"
+          name="allowGuestVotes"
+          defaultChecked={values?.allowGuestVotes ?? true}
+          className="size-5 accent-primary"
+        />
+        <span>
+          <span className="block text-sm font-bold text-foreground">
+            Guests can vote
+          </span>
+          <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+            Turn off to accept votes only from signed-in accounts, the strongest
+            protection against someone voting twice.
           </span>
         </span>
       </label>
