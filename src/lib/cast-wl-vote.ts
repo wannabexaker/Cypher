@@ -218,7 +218,8 @@ export async function castWlVote(input: CastWlVoteInput): Promise<CastWlVoteResu
   // cap cannot be raced. Votes from different viewers never conflict.
   try {
     await prisma.$transaction(async (transaction) => {
-      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${ipLockKey}))`;
+      // $executeRaw: the lock function returns void, which $queryRaw cannot read.
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${ipLockKey}))`;
 
       const votesFromIp = await transaction.vote.count({
         where: { ...ipScope, ipHash, isValid: true },
