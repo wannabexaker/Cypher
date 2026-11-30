@@ -8,10 +8,8 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import {
-  Flag,
   Gavel,
   ListMusic,
-  Radio,
   ScrollText,
   ShieldAlert,
   Sparkles,
@@ -33,6 +31,7 @@ import {
 } from "@/components/submissions/SubmissionStatusPill";
 import { SubmitTrackPanel } from "@/components/submissions/SubmitTrackPanel";
 import { TrackPlayer } from "@/components/submissions/TrackPlayer";
+import { TrackRow } from "@/components/submissions/TrackRow";
 import { DisqualifyTrackButton } from "@/components/submissions/DisqualifyTrackButton";
 import { buttonVariants } from "@/components/ui/button";
 import { VotingCountdown } from "@/components/voting/VotingCountdown";
@@ -276,7 +275,7 @@ export default async function ChannelRoomPage({ params }: PageProps) {
       <section className="relative overflow-hidden border-b border-border">
         <div className="surface-grid absolute inset-0 opacity-30" aria-hidden="true" />
         <div className="absolute top-0 left-1/3 size-80 rounded-full bg-primary/15 shadow-glow-primary" />
-        <div className="section-shell relative py-14 sm:py-20">
+        <div className="section-shell relative py-8 sm:py-16">
           <div className="flex flex-wrap items-center gap-3">
             <ChannelStatusBadge status={channel.status} />
             <span className="inline-flex min-h-8 items-center gap-2 rounded-full border border-border bg-elevated px-3 font-mono text-[0.6875rem] font-bold tracking-[0.12em] text-cyan uppercase">
@@ -285,19 +284,19 @@ export default async function ChannelRoomPage({ params }: PageProps) {
               {channel._count.members === 1 ? "member" : "members"}
             </span>
           </div>
-          <p className="section-kicker mt-8">
+          <p className="section-kicker mt-6 sm:mt-8">
             Hosted by {channel.host.displayName ?? channel.host.username}
           </p>
-          <h1 className="display-text mt-4 max-w-5xl text-[clamp(4rem,13vw,9rem)] leading-[0.82] text-foreground">
+          <h1 className="display-text mt-3 max-w-5xl text-[clamp(2.75rem,12vw,8rem)] leading-[0.9] text-foreground sm:mt-4">
             {channel.name}
           </h1>
           {channel.tagline && (
-            <p className="mt-6 max-w-2xl text-lg leading-8 text-muted-foreground sm:text-xl">
+            <p className="mt-3 max-w-2xl text-base leading-7 text-muted-foreground sm:mt-6 sm:text-xl sm:leading-8">
               {channel.tagline}
             </p>
           )}
 
-          <div className="mt-8 inline-flex flex-col gap-3 rounded-xl border border-border bg-elevated/90 p-4 sm:flex-row sm:items-center">
+          <div className="mt-5 inline-flex flex-wrap items-center gap-3 rounded-xl border border-border bg-elevated/90 p-3 sm:mt-8 sm:p-4">
             <div>
               <p className="font-mono text-[0.625rem] font-bold tracking-[0.16em] text-muted-foreground uppercase">
                 Room code
@@ -311,144 +310,105 @@ export default async function ChannelRoomPage({ params }: PageProps) {
         </div>
       </section>
 
-      {/*
-        H20b: the channel is a venue now — no single champion lives at the
-        top of the room. Contests carry their own podiums on their own pages.
-        Active contests get a card list; past contests appear in the Results
-        section further down via <PastContestsBrowser />.
-      */}
-      <div className="section-shell pt-8">
-        <div className="flex items-center gap-3">
-          <Sparkles className="size-5 text-primary-glow" aria-hidden="true" />
-          <h2 className="text-2xl font-bold text-foreground">
-            Active contests
-          </h2>
-          <span className="ml-auto font-mono text-xs text-muted-foreground">
-            {(() => {
-              const live = activeContests.filter(
-                (contest) => contest.status === "VOTING_OPEN",
-              ).length;
-              return `${live} voting now`;
-            })()}
-          </span>
-        </div>
+      <div className="section-shell grid gap-8 py-8 lg:grid-cols-[minmax(0,1fr)_24rem] lg:py-12">
+        <div className="min-w-0 space-y-10">
+          {/*
+            H20b: the channel is a venue. Each contest has its own page with
+            its podium; the room lists the running ones as one-tap cards.
+          */}
+          <section aria-labelledby="voting-now">
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 id="voting-now" className="flex items-center gap-2 text-2xl font-bold text-foreground">
+                <Sparkles className="size-5 text-primary-glow" aria-hidden="true" />
+                Voting now
+              </h2>
+              <span className="font-mono text-xs text-muted-foreground">
+                {(() => {
+                  const live = activeContests.filter(
+                    (contest) => contest.status === "VOTING_OPEN",
+                  ).length;
+                  return `${live} ${live === 1 ? "contest" : "contests"}`;
+                })()}
+              </span>
+            </div>
 
-        {activeContests.length === 0 ? (
-          <p className="mt-4 rounded-xl border border-dashed border-border bg-elevated/60 p-5 leading-7 text-muted-foreground">
-            No live contests right now. The host can spin up a leaderboard or
-            battle from the dashboard — they all run side-by-side here.
-          </p>
-        ) : (
-          <ul className="mt-5 grid gap-4 sm:grid-cols-2">
-            {activeContests.map((contest) => {
-              const isBattle = contest.mode === ContestMode.BATTLE;
-              const ModeIcon = isBattle ? Swords : Trophy;
-              const modeLabel = isBattle ? "Battle" : "Leaderboard";
-              const statusLabel =
-                contest.status === "DRAFT" ? "Draft" : "Voting open";
-              return (
-                <li
-                  key={contest.id}
-                  className="flex flex-col gap-4 rounded-xl border border-border bg-elevated p-5"
-                >
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`inline-flex min-h-7 items-center gap-1.5 rounded-full border px-2.5 font-mono text-[0.6875rem] font-bold tracking-[0.12em] uppercase ${
-                        isBattle
-                          ? "border-cyan/40 bg-cyan/10 text-cyan"
-                          : "border-primary-glow/40 bg-primary-glow/10 text-primary-glow"
-                      }`}
-                    >
-                      <ModeIcon className="size-3.5" aria-hidden="true" />
-                      {modeLabel}
-                    </span>
-                    <span className="font-mono text-sm font-bold text-foreground">
-                      #{contest.number}
-                    </span>
-                    <span className="ml-auto inline-flex min-h-7 items-center rounded-full border border-border bg-background px-2.5 font-mono text-[0.625rem] font-bold tracking-[0.12em] text-muted-foreground uppercase">
-                      {statusLabel}
-                    </span>
-                  </div>
-
-                  {contest.votingClosesAt && (
-                    <VotingCountdown
-                      closesAt={contest.votingClosesAt.toISOString()}
-                    />
-                  )}
-
-                  <dl className="grid grid-cols-2 gap-3 font-mono text-xs text-muted-foreground">
-                    <div>
-                      <dt className="font-bold tracking-[0.12em] uppercase">
-                        Tracks
-                      </dt>
-                      <dd className="mt-1 text-lg font-bold text-foreground">
-                        {contest.participantCount}
-                        {isBattle && contest.bracketSize
-                          ? ` / ${contest.bracketSize}`
-                          : ""}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="font-bold tracking-[0.12em] uppercase">
-                        Votes
-                      </dt>
-                      <dd className="mt-1 text-lg font-bold text-foreground">
-                        {contest.totalVotes}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <Link
-                    href={`/c/${channel.code}/contest/${contest.id}`}
-                    className={`${buttonVariants({ variant: "default", size: "sm" })} mt-auto`}
-                  >
-                    <Flag />
-                    Enter contest
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      <div className="section-shell grid gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:py-14">
-        <div>
-          <p className="section-kicker">Inside the channel</p>
-          <h2 className="mt-4 text-3xl font-bold text-foreground">
-            Room briefing
-          </h2>
-
-          <div className="mt-6 grid gap-5">
-            <section className="rounded-xl border border-border bg-elevated p-6">
-              <h3 className="text-lg font-bold text-foreground">About</h3>
-              <p className="mt-3 whitespace-pre-wrap leading-7 text-muted-foreground">
-                {channel.description ?? "The host has not added a description yet."}
+            {activeContests.length === 0 ? (
+              <p className="mt-4 rounded-xl border border-dashed border-border bg-elevated/60 p-5 leading-7 text-muted-foreground">
+                No contests running right now. The host starts leaderboards and
+                battles from the dashboard; they all run side by side here.
               </p>
-            </section>
-            <section className="rounded-xl border border-border bg-elevated p-6">
-              <h3 className="text-lg font-bold text-foreground">House rules</h3>
-              <p className="mt-3 whitespace-pre-wrap leading-7 text-muted-foreground">
-                {channel.rules ?? "The host has not posted room rules yet."}
-              </p>
-            </section>
-            <section className="rounded-xl border border-border bg-elevated p-6">
-              <div className="flex items-center gap-3">
-                <ListMusic className="size-6 text-primary-glow" aria-hidden="true" />
-                <h3 className="text-lg font-bold text-foreground">
-                  Approved tracks
-                </h3>
-                <span className="ml-auto font-mono text-xs text-muted-foreground">
-                  {approvedSubmissions.length}
+            ) : (
+              <ul className="mt-4 grid gap-3 xl:grid-cols-2">
+                {activeContests.map((contest) => {
+                  const isBattle = contest.mode === ContestMode.BATTLE;
+                  const ModeIcon = isBattle ? Swords : Trophy;
+                  const modeLabel = isBattle ? "Battle" : "Leaderboard";
+                  const isDraft = contest.status === "DRAFT";
+                  const tracks = `${contest.participantCount}${
+                    isBattle && contest.bracketSize ? ` / ${contest.bracketSize}` : ""
+                  } tracks`;
+                  return (
+                    <li key={contest.id}>
+                      <Link
+                        href={`/c/${channel.code}/contest/${contest.id}`}
+                        className="group flex min-h-20 items-center gap-4 rounded-xl border border-border bg-elevated p-4 transition-colors hover:border-primary/60"
+                      >
+                        <span
+                          className={`grid size-12 shrink-0 place-items-center rounded-lg ${
+                            isBattle ? "bg-magenta/15 text-magenta" : "bg-cyan/15 text-cyan"
+                          }`}
+                        >
+                          <ModeIcon className="size-5" aria-hidden="true" />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-bold text-foreground">
+                            {modeLabel} #{contest.number}
+                            {isDraft && (
+                              <span className="ml-2 rounded-full border border-border px-2 py-0.5 font-mono text-[0.625rem] tracking-[0.12em] text-muted-foreground uppercase">
+                                Draft
+                              </span>
+                            )}
+                          </span>
+                          <span className="block text-sm text-muted-foreground">
+                            {tracks} · {contest.totalVotes}{" "}
+                            {contest.totalVotes === 1 ? "vote" : "votes"}
+                          </span>
+                          {contest.votingClosesAt && (
+                            <VotingCountdown
+                              closesAt={contest.votingClosesAt.toISOString()}
+                              className="mt-1"
+                            />
+                          )}
+                        </span>
+                        <span className="shrink-0 font-bold text-primary-glow transition-transform group-hover:translate-x-0.5">
+                          {isBattle ? "Pick" : "Vote"} →
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
+          <div className="space-y-10">
+            <section aria-labelledby="room-tracks">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 id="room-tracks" className="flex items-center gap-2 text-2xl font-bold text-foreground">
+                  <ListMusic className="size-5 text-primary-glow" aria-hidden="true" />
+                  Tracks
+                </h2>
+                <span className="font-mono text-xs text-muted-foreground">
+                  {approvedSubmissions.length} approved
                 </span>
               </div>
 
               {approvedSubmissions.length === 0 ? (
-                <p className="mt-4 leading-7 text-muted-foreground">
+                <p className="mt-4 rounded-xl border border-dashed border-border bg-elevated/60 p-5 leading-7 text-muted-foreground">
                   No approved tracks yet. Once the host signs off, they drop here.
                 </p>
               ) : (
-                <ul className="mt-5 grid gap-4">
+                <ul className="mt-4 grid gap-2">
                   {/*
                     H20b: voting moved off the roster — the per-track W/L
                     pads and round controls now live inside each contest at
@@ -456,54 +416,67 @@ export default async function ChannelRoomPage({ params }: PageProps) {
                     see who's in the channel + preview the music.
                   */}
                   {approvedSubmissions.map((submission) => (
-                    <li
-                      key={submission.id}
-                      className="rounded-lg border border-border bg-background p-4"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="font-bold text-foreground">
-                          {submission.artistName} — {submission.trackTitle}
-                        </p>
-                        <span className="font-mono text-[0.625rem] font-bold tracking-[0.12em] text-cyan uppercase">
-                          {submission.sourceType}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        By {submission.submitterMember?.displayName ?? "Anonymous"}
-                      </p>
-                      {submission.description && (
-                        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                          {submission.description}
-                        </p>
-                      )}
-                      <TrackPlayer
+                    <li key={submission.id}>
+                      <TrackRow
+                        id={submission.id}
                         sourceType={submission.sourceType}
                         mediaAssetId={submission.mediaAssetId}
                         externalUrl={submission.externalUrl}
                         trackTitle={submission.trackTitle}
                         artistName={submission.artistName}
+                        meta={`by ${submission.submitterMember?.displayName ?? "Anonymous"}`}
                         canPlayFile={
                           // H14: FILE playback locked to host/ADMIN, mods, uploader
                           Boolean(user && canManageChannel(user, channel)) ||
                           membership?.role === "MODERATOR" ||
-                          (membership?.id === submission.submitterMemberId)
+                          membership?.id === submission.submitterMemberId
+                        }
+                        footer={
+                          isHostOrModerator ? (
+                            <div className="mt-3 flex justify-end border-t border-border pt-3">
+                              <DisqualifyTrackButton
+                                channelId={channel.id}
+                                submissionId={submission.id}
+                                artistName={submission.artistName}
+                                trackTitle={submission.trackTitle}
+                              />
+                            </div>
+                          ) : null
                         }
                       />
-                      {isHostOrModerator && (
-                        <div className="mt-3 flex justify-end border-t border-border pt-3">
-                          <DisqualifyTrackButton
-                            channelId={channel.id}
-                            submissionId={submission.id}
-                            artistName={submission.artistName}
-                            trackTitle={submission.trackTitle}
-                          />
-                        </div>
-                      )}
                     </li>
                   ))}
                 </ul>
               )}
+              {approvedSubmissions.length > 0 && (
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Players load when you press play.
+                </p>
+              )}
             </section>
+
+            {(channel.description || channel.rules) && (
+              <section className="rounded-xl border border-border bg-elevated p-6">
+                {channel.description && (
+                  <>
+                    <h2 className="text-lg font-bold text-foreground">About this room</h2>
+                    <p className="mt-3 whitespace-pre-wrap leading-7 text-muted-foreground">
+                      {channel.description}
+                    </p>
+                  </>
+                )}
+                {channel.rules && (
+                  <>
+                    <h2 className={`text-lg font-bold text-foreground${channel.description ? " mt-6" : ""}`}>
+                      House rules
+                    </h2>
+                    <p className="mt-3 whitespace-pre-wrap leading-7 text-muted-foreground">
+                      {channel.rules}
+                    </p>
+                  </>
+                )}
+              </section>
+            )}
 
             <section className="rounded-xl border border-border bg-elevated p-6 space-y-6">
               <div className="flex items-center gap-3">
@@ -537,11 +510,7 @@ export default async function ChannelRoomPage({ params }: PageProps) {
           </div>
         </div>
 
-        <aside>
-          <div className="mb-4 flex items-center gap-2 font-mono text-xs font-bold tracking-[0.16em] text-magenta uppercase">
-            <Radio className="size-4" />
-            Join state
-          </div>
+        <aside className="order-first lg:order-none lg:sticky lg:top-6 lg:self-start">
           <JoinRoomPanel
             code={channel.code}
             joined={Boolean(membership)}

@@ -60,6 +60,8 @@ type VoteControlProps = {
   // Voting on this item is over (e.g. a decided battle matchup): show the
   // result only, no buttons or hints.
   readOnly?: boolean;
+  // Compact (track rows): a thin result line and the W/L pads side by side.
+  compact?: boolean;
 };
 
 type VoteResponse = {
@@ -89,6 +91,7 @@ export function VoteControl({
   mode = "wl",
   pickedOtherSide = false,
   readOnly = false,
+  compact = false,
 }: VoteControlProps) {
   const reduceMotion = useReducedMotion();
   const router = useRouter();
@@ -249,8 +252,43 @@ export function VoteControl({
   }
 
   return (
-    <section className="mt-4 border-t border-border pt-4" aria-label="Track voting">
-      {showCounts ? (
+    <section
+      className={
+        compact
+          ? pickMode
+            ? "mt-3 border-t border-border pt-3"
+            : "mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3"
+          : "mt-4 border-t border-border pt-4"
+      }
+      aria-label="Track voting"
+    >
+      {compact ? (
+        showCounts ? (
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div
+              className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface"
+              role="img"
+              aria-label={total === 0 ? "No votes yet" : `${winPct}% win, ${lossPct}% loss`}
+            >
+              <motion.div
+                className={cn("h-full", total === 0 ? "bg-border" : "bg-lime")}
+                initial={false}
+                animate={{ width: total === 0 ? "0%" : `${winPct}%` }}
+                transition={reduceMotion ? { duration: 0 } : { duration: 0.3, ease: "easeOut" }}
+              />
+            </div>
+            <span className="shrink-0 font-mono text-xs text-muted-foreground">
+              {pickMode
+                ? total === 0
+                  ? "No picks yet"
+                  : `${winCount} of ${total} ${total === 1 ? "pick" : "picks"}`
+                : total === 0
+                  ? "No votes yet"
+                  : `W ${winPct}% · ${total} ${total === 1 ? "vote" : "votes"}`}
+            </span>
+          </div>
+        ) : null
+      ) : showCounts ? (
         <>
           <div className="flex items-center justify-between gap-3">
             <p className="font-mono text-[0.6875rem] font-bold tracking-[0.14em] text-muted-foreground uppercase">
@@ -320,7 +358,7 @@ export function VoteControl({
       )}
 
       {readOnly ? null : pickMode ? (
-        <div className="mt-4">
+        <div className={compact ? (showCounts ? "mt-3" : "") : "mt-4"}>
           <Button
             type="button"
             className={cn("w-full", choice === "WIN" && "disabled:border-lime disabled:bg-lime disabled:text-background")}
@@ -345,10 +383,10 @@ export function VoteControl({
           </Button>
         </div>
       ) : (
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className={cn(compact ? "ml-auto flex shrink-0 gap-2" : "mt-4 grid grid-cols-2 gap-3")}>
         <Button
           type="button"
-          className={cn(choice === "WIN" && "disabled:border-lime disabled:bg-lime disabled:text-background")}
+          className={cn(compact && "min-w-16", choice === "WIN" && "disabled:border-lime disabled:bg-lime disabled:text-background")}
           variant={choice === "WIN" ? "lime" : "outline"}
           aria-label="Vote Win"
           aria-pressed={choice === "WIN"}
@@ -369,6 +407,7 @@ export function VoteControl({
           aria-label="Vote Loss"
           aria-pressed={choice === "LOSS"}
           className={cn(
+            compact && "min-w-16",
             choice === "LOSS" &&
               "border-magenta bg-magenta/15 text-magenta shadow-glow-magenta disabled:border-magenta disabled:bg-magenta/15 disabled:text-magenta",
           )}
@@ -390,7 +429,7 @@ export function VoteControl({
         <p
           role="status"
           className={cn(
-            "mt-3 inline-flex items-center gap-2 text-xs",
+            compact ? "basis-full inline-flex items-center gap-2 text-xs" : "mt-3 inline-flex items-center gap-2 text-xs",
             fingerprintFailed ? "text-magenta" : "text-muted-foreground",
           )}
         >
@@ -429,7 +468,13 @@ export function VoteControl({
         aria-live="polite"
         className={cn(
           "text-sm",
-          readOnly ? (message ? "mt-3" : "hidden") : "mt-3 min-h-5",
+          readOnly || compact
+            ? message
+              ? compact && !pickMode
+                ? "basis-full"
+                : "mt-3"
+              : "hidden"
+            : "mt-3 min-h-5",
           message.includes("Unable") ||
             message.includes("failed") ||
             message.includes("Too many")

@@ -174,6 +174,19 @@ export function buildEmbedUrl(
   return null;
 }
 
+// Artwork shown in compact track rows, without loading the player. Only
+// YouTube has a predictable public thumbnail URL (i.ytimg.com is allowed by
+// the CSP); other providers get a generated tile.
+export function trackThumbnailUrl(
+  sourceType: string,
+  normalizedUrl: string | null | undefined,
+): string | null {
+  if (sourceType !== "YOUTUBE" || !normalizedUrl) return null;
+  const url = parseHttpsUrl(normalizedUrl);
+  const id = url ? extractYoutubeId(url) : null;
+  return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : null;
+}
+
 // --------------------------------------------------------------------------
 // H19: oEmbed auto-title.
 //

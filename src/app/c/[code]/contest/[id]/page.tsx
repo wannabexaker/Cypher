@@ -13,7 +13,7 @@ import { ContestTimerControl } from "@/components/contests/ContestTimerControl";
 import { LeaderboardRankings } from "@/components/contests/LeaderboardRankings";
 import { PodiumTop3 } from "@/components/contests/PodiumTop3";
 import { RoomBanner } from "@/components/notifications/RoomBanner";
-import { TrackPlayer } from "@/components/submissions/TrackPlayer";
+import { TrackRow } from "@/components/submissions/TrackRow";
 import { buttonVariants } from "@/components/ui/button";
 import { VoteControl } from "@/components/voting/VoteControl";
 import { matchupScores } from "@/lib/battle-score";
@@ -463,7 +463,7 @@ async function LeaderboardContestBody({
         </div>
       )}
 
-      <section className="section-shell grid gap-8 py-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:py-12">
+      <section className={`section-shell grid gap-8 py-10 lg:py-12 ${callerIsHostOrModerator || champion ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
         <div className="min-w-0">
           <p className="section-kicker">Tracks</p>
           <h2 className="mt-4 text-2xl font-bold text-foreground">
@@ -475,83 +475,75 @@ async function LeaderboardContestBody({
               No participants in this contest yet.
             </p>
           ) : (
-            <ul className="mt-6 grid gap-4">
-              {orderedParticipants.map((entry, index) => {
-                const sub = entry.submission;
-                const isChampion =
-                  canSeeCounts &&
-                  contestCompleted &&
-                  sub.id === championSubmissionId;
-                return (
-                  <li
-                    key={sub.id}
-                    className={`rounded-lg border bg-background p-4 ${
-                      isChampion
-                        ? "border-lime/50 shadow-glow-cyan"
-                        : "border-border"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="flex items-center gap-2 font-bold text-foreground">
-                        {canSeeCounts && (
-                          <span className="font-mono text-xs text-muted-foreground">
-                            #{liveEntries[index]?.rank ?? index + 1}
-                          </span>
-                        )}
-                        {sub.artistName} — {sub.trackTitle}
-                        {isChampion && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-lime/30 bg-lime/10 px-2 py-0.5 font-mono text-[0.625rem] font-bold tracking-[0.12em] text-lime uppercase">
-                            <Crown className="size-3" aria-hidden="true" />
-                            Champion
-                          </span>
-                        )}
-                      </p>
-                      <span className="font-mono text-[0.625rem] font-bold tracking-[0.12em] text-cyan uppercase">
-                        {sub.sourceType}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      By {sub.submitterMember?.displayName ?? "Anonymous"}
-                    </p>
-                    {sub.description && (
-                      <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
-                        {sub.description}
-                      </p>
-                    )}
-                    <TrackPlayer
-                      sourceType={sub.sourceType}
-                      mediaAssetId={sub.mediaAssetId}
-                      externalUrl={sub.externalUrl}
-                      trackTitle={sub.trackTitle}
-                      artistName={sub.artistName}
-                      canPlayFile={
-                        Boolean(
-                          user && canManageChannel(user, { hostId: channelHostId }),
-                        ) ||
-                        membership?.role === "MODERATOR" ||
-                        membership?.id === sub.submitterMemberId
-                      }
-                    />
-                    <VoteControl
-                      code={channelCode}
-                      submissionId={sub.id}
-                      initialWinCount={canSeeCounts ? entry.wins : 0}
-                      initialLossCount={canSeeCounts ? entry.losses : 0}
-                      initialChoice={choices.get(sub.id)}
-                      canVote={canVote}
-                      disabledReason={voteDisabledReason}
-                      turnstileSiteKey={turnstileSiteKey}
-                      showCounts={canSeeCounts}
-                      countsHiddenLabel={
-                        canSeeCounts ? undefined : countsHiddenLabel
-                      }
-                      contestId={contestId}
-                      fingerprintRequired={!user}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              {/* One hint for the whole list instead of one per track. */}
+              {(!canVote && !contestCompleted) || !canSeeCounts ? (
+                <p className="mt-4 rounded-md border border-border bg-elevated px-4 py-3 text-sm text-muted-foreground">
+                  {!canVote && !contestCompleted ? voteDisabledReason : countsHiddenLabel}
+                </p>
+              ) : null}
+              <ul className="mt-4 grid gap-2">
+                {orderedParticipants.map((entry, index) => {
+                  const sub = entry.submission;
+                  const isChampion =
+                    canSeeCounts &&
+                    contestCompleted &&
+                    sub.id === championSubmissionId;
+                  return (
+                    <li key={sub.id}>
+                      <TrackRow
+                        id={sub.id}
+                        sourceType={sub.sourceType}
+                        mediaAssetId={sub.mediaAssetId}
+                        externalUrl={sub.externalUrl}
+                        trackTitle={sub.trackTitle}
+                        artistName={sub.artistName}
+                        highlight={isChampion}
+                        meta={`by ${sub.submitterMember?.displayName ?? "Anonymous"}`}
+                        leading={
+                          canSeeCounts ? (
+                            <span className="font-mono text-xs text-muted-foreground">
+                              #{liveEntries[index]?.rank ?? index + 1}
+                            </span>
+                          ) : null
+                        }
+                        actions={
+                          isChampion ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-lime/30 bg-lime/10 px-2 py-0.5 font-mono text-[0.625rem] font-bold tracking-[0.12em] text-lime uppercase">
+                              <Crown className="size-3" aria-hidden="true" />
+                              Champion
+                            </span>
+                          ) : null
+                        }
+                        canPlayFile={
+                          Boolean(
+                            user && canManageChannel(user, { hostId: channelHostId }),
+                          ) ||
+                          membership?.role === "MODERATOR" ||
+                          membership?.id === sub.submitterMemberId
+                        }
+                        footer={
+                          <VoteControl
+                            compact
+                            readOnly={contestCompleted}
+                            code={channelCode}
+                            submissionId={sub.id}
+                            initialWinCount={canSeeCounts ? entry.wins : 0}
+                            initialLossCount={canSeeCounts ? entry.losses : 0}
+                            initialChoice={choices.get(sub.id)}
+                            canVote={canVote}
+                            turnstileSiteKey={turnstileSiteKey}
+                            showCounts={canSeeCounts}
+                            contestId={contestId}
+                            fingerprintRequired={!user}
+                          />
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
           )}
 
           {canSeeCounts && (
@@ -693,6 +685,22 @@ async function BattleContestBody({
       })
     : [];
   const submissionMeta = new Map(submissionsList.map((sub) => [sub.id, sub]));
+  const seedRows = await prisma.contestParticipant.findMany({
+    where: { contestId },
+    select: { submissionId: true, seed: true },
+  });
+  const seedOf = new Map(seedRows.map((row) => [row.submissionId, row.seed]));
+  // Round names count back from the final: the first round has
+  // bracket/2 matchups, so the bracket has log2(2 * that) rounds.
+  const firstRoundMatchups = battle.rounds[0]?.matchups.length ?? 1;
+  const totalRounds = Math.max(1, Math.round(Math.log2(firstRoundMatchups * 2)));
+  const roundName = (roundNumber: number) => {
+    const fromFinal = totalRounds - roundNumber;
+    if (fromFinal <= 0) return "Final";
+    if (fromFinal === 1) return "Semifinals";
+    if (fromFinal === 2) return "Quarterfinals";
+    return `Round of ${2 ** (fromFinal + 1)}`;
+  };
 
   // Cribbed from the legacy /battle page: derive a top-3 podium from the
   // final round's winner/loser + semifinal losers. Falls back gracefully.
@@ -791,11 +799,12 @@ async function BattleContestBody({
         </div>
       )}
 
-      <section className="section-shell grid gap-8 pb-12 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <section className={`section-shell grid gap-8 pb-12 ${callerIsHostOrModerator ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
         <div className="min-w-0 overflow-x-auto pb-2">
-          {!canSeeCounts && (
+          {(!canSeeCounts || (!membership && openRound)) && (
             <p className="mb-4 rounded-md border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
-              {hiddenResultsLabel(contestResultsVisibility)}
+              {!membership && openRound ? "Join the room to pick in this battle. " : ""}
+              {!canSeeCounts ? hiddenResultsLabel(contestResultsVisibility) : ""}
             </p>
           )}
           {battle.rounds.length === 0 ? (
@@ -803,141 +812,170 @@ async function BattleContestBody({
               No bracket yet. The host will seed the first round shortly.
             </p>
           ) : (
-            <div className="grid gap-4 md:inline-grid md:min-w-full md:grid-flow-col">
-              {battle.rounds.map((round) => (
-                <section
-                  key={round.id}
-                  className="w-full rounded-xl border border-border bg-elevated p-4 shadow-panel md:w-[22rem]"
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="font-mono text-[0.6875rem] font-bold tracking-[0.14em] text-cyan uppercase">
-                      Round {round.roundNumber}
-                    </p>
-                    <span className="font-mono text-[0.625rem] text-muted-foreground uppercase">
-                      {round.status.replaceAll("_", " ")}
-                    </span>
-                  </div>
-
-                  <div className="mt-4 space-y-4">
-                    {round.matchups.map((matchup) => (
-                      <article
-                        key={matchup.id}
-                        className="rounded-lg border border-border bg-background p-3"
+            /* Phones: newest round first. Wider screens: rounds left to right, then the champion. */
+            <div className="flex flex-col-reverse gap-4 md:grid md:min-w-full md:auto-cols-[minmax(17rem,1fr)] md:grid-flow-col">
+              {battle.rounds.map((round) => {
+                const isOpenRound = round.status === "VOTING_OPEN";
+                return (
+                  <section
+                    key={round.id}
+                    aria-label={roundName(round.roundNumber)}
+                    className={`w-full rounded-xl border bg-elevated p-4 shadow-panel ${
+                      isOpenRound ? "border-primary/50" : "border-border"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <h2
+                        className={`font-mono text-xs font-bold tracking-[0.14em] uppercase ${
+                          isOpenRound ? "text-lime" : "text-cyan"
+                        }`}
                       >
-                        <p className="font-mono text-[0.625rem] font-bold tracking-[0.12em] text-muted-foreground uppercase">
-                          Matchup
-                        </p>
+                        {roundName(round.roundNumber)}
+                      </h2>
+                      <span className="font-mono text-[0.625rem] text-muted-foreground uppercase">
+                        {isOpenRound ? "Pick one per matchup" : "Closed"}
+                      </span>
+                    </div>
 
-                        <div className="mt-2 space-y-4">
-                          {[matchup.submissionA, matchup.submissionB]
-                            .filter(
-                              (
-                                entry,
-                              ): entry is { id: string; trackTitle: string } =>
-                                Boolean(entry),
-                            )
-                            .map((entry) => {
-                              const side =
-                                entry.id === matchup.submissionA?.id
-                                  ? matchup.sideA
-                                  : matchup.sideB;
-                              if (!side) return null;
-                              const isWinner =
-                                matchup.winnerSubmissionId === entry.id;
+                    <div className="mt-4 space-y-4">
+                      {round.matchups.map((matchup) => {
+                        const ownInMatchup = battle.ownChoices[matchup.id] ?? {};
+                        const scores = matchupScores(
+                          matchup.sideA,
+                          matchup.sideB ?? { winCount: 0, lossCount: 0 },
+                        );
+                        const canVote =
+                          Boolean(membership) &&
+                          contestStatus === ContestStatus.VOTING_OPEN &&
+                          round.status === "VOTING_OPEN" &&
+                          matchup.status === "VOTING_OPEN" &&
+                          !matchupVotingClosed;
+                        const sides = [
+                          { entry: matchup.submissionA, other: matchup.submissionB, score: scores.a, otherScore: scores.b },
+                          { entry: matchup.submissionB, other: matchup.submissionA, score: scores.b, otherScore: scores.a },
+                        ];
+                        return (
+                          <article
+                            key={matchup.id}
+                            className="space-y-2 rounded-lg border border-border bg-background p-3"
+                          >
+                            {sides.map(({ entry, other, score, otherScore }, sideIndex) => {
+                              const divider =
+                                sideIndex === 1 ? (
+                                  <div className="flex items-center gap-3" aria-hidden="true">
+                                    <span className="h-px flex-1 bg-border" />
+                                    <span className="display-text text-lg text-magenta">VS</span>
+                                    <span className="h-px flex-1 bg-border" />
+                                  </div>
+                                ) : null;
+                              if (!entry) {
+                                return (
+                                  <div key="bye">
+                                    {divider}
+                                    <p className="rounded-md border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
+                                      Bye: no opponent this round.
+                                    </p>
+                                  </div>
+                                );
+                              }
+                              const meta = submissionMeta.get(entry.id);
+                              const seed = seedOf.get(entry.id);
+                              const isWinner = matchup.winnerSubmissionId === entry.id;
                               // One pick per matchup. Older per-track votes
                               // count too: an L on the other side is a pick
                               // for this one.
-                              const otherId =
-                                entry.id === matchup.submissionA?.id
-                                  ? matchup.submissionB?.id
-                                  : matchup.submissionA?.id;
-                              const ownInMatchup =
-                                battle.ownChoices[matchup.id] ?? {};
                               const pickedThis =
                                 ownInMatchup[entry.id] === "WIN" ||
-                                (otherId !== undefined &&
-                                  ownInMatchup[otherId] === "LOSS");
+                                (other !== null && other !== undefined && ownInMatchup[other.id] === "LOSS");
                               const pickedOther =
-                                !pickedThis &&
-                                Object.keys(ownInMatchup).length > 0;
-                              const scores = matchupScores(
-                                matchup.sideA,
-                                matchup.sideB ?? { winCount: 0, lossCount: 0 },
-                              );
-                              const thisScore =
-                                entry.id === matchup.submissionA?.id
-                                  ? scores.a
-                                  : scores.b;
-                              const otherScore =
-                                entry.id === matchup.submissionA?.id
-                                  ? scores.b
-                                  : scores.a;
-                              // H20a: BATTLE matchup voting requires an open
-                              // round + an open matchup + the contest itself
-                              // being VOTING_OPEN and not past its timer.
-                              const canVote =
-                                Boolean(membership) &&
-                                contestStatus === ContestStatus.VOTING_OPEN &&
-                                round.status === "VOTING_OPEN" &&
-                                matchup.status === "VOTING_OPEN" &&
-                                !matchupVotingClosed;
-
+                                !pickedThis && Object.keys(ownInMatchup).length > 0;
                               return (
-                                <div
-                                  key={entry.id}
-                                  className={`rounded-md border p-3 ${
-                                    isWinner
-                                      ? "border-lime/40 bg-lime/10"
-                                      : "border-border bg-elevated"
-                                  }`}
-                                >
-                                  <p className="text-sm font-bold text-foreground">
-                                    {entry.trackTitle}
-                                    {isWinner && (
-                                      <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-lime/40 bg-lime/10 px-2 py-0.5 font-mono text-[0.625rem] font-bold tracking-[0.1em] text-lime uppercase">
-                                        <Trophy className="size-3" />
-                                        Winner
-                                      </span>
-                                    )}
-                                  </p>
-                                  <VoteControl
-                                    code={channelCode}
-                                    submissionId={entry.id}
-                                    mode="pick"
-                                    readOnly={matchup.status !== "VOTING_OPEN"}
-                                    pickedOtherSide={pickedOther}
-                                    initialWinCount={
-                                      canSeeCounts ? thisScore : 0
-                                    }
-                                    initialLossCount={
-                                      canSeeCounts ? otherScore : 0
-                                    }
-                                    initialChoice={
-                                      pickedThis ? "WIN" : undefined
-                                    }
-                                    canVote={canVote}
-                                    showCounts={canSeeCounts}
-                                    disabledReason={
-                                      matchupVotingClosed
-                                        ? "Voting has closed for this contest."
-                                        : membership
-                                          ? "Voting is open only on the active round's matchups."
-                                          : "Join the room to cast battle votes."
-                                    }
-                                    turnstileSiteKey={turnstileSiteKey}
-                                    votePath={`/api/channels/${channelCode}/battles/votes`}
-                                    extraPayload={{ matchupId: matchup.id }}
-                                    fingerprintRequired={!user}
-                                  />
+                                <div key={entry.id} className="space-y-2">
+                                  {divider}
+                                  <div
+                                    className={`rounded-md border p-3 ${
+                                      isWinner ? "border-lime/40 bg-lime/10" : "border-border bg-elevated"
+                                    }`}
+                                  >
+                                    <div className="flex items-start justify-between gap-2">
+                                      <div className="min-w-0">
+                                        <p className={`truncate font-bold ${isWinner ? "text-lime" : "text-foreground"}`}>
+                                          {entry.trackTitle}
+                                        </p>
+                                        <p className="truncate text-xs text-muted-foreground">
+                                          {meta?.artistName ?? "Unknown artist"}
+                                          {seed ? ` · seed ${seed}` : ""}
+                                        </p>
+                                      </div>
+                                      {isWinner && (
+                                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-lime/40 bg-lime/10 px-2 py-0.5 font-mono text-[0.625rem] font-bold tracking-[0.1em] text-lime uppercase">
+                                          <Trophy className="size-3" aria-hidden="true" />
+                                          Winner
+                                        </span>
+                                      )}
+                                    </div>
+                                    <VoteControl
+                                      compact
+                                      code={channelCode}
+                                      submissionId={entry.id}
+                                      mode="pick"
+                                      readOnly={matchup.status !== "VOTING_OPEN"}
+                                      pickedOtherSide={pickedOther}
+                                      initialWinCount={canSeeCounts ? score : 0}
+                                      initialLossCount={canSeeCounts ? otherScore : 0}
+                                      initialChoice={pickedThis ? "WIN" : undefined}
+                                      canVote={canVote}
+                                      showCounts={canSeeCounts}
+                                      turnstileSiteKey={turnstileSiteKey}
+                                      votePath={`/api/channels/${channelCode}/battles/votes`}
+                                      extraPayload={{ matchupId: matchup.id }}
+                                      fingerprintRequired={!user}
+                                    />
+                                  </div>
                                 </div>
                               );
                             })}
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                </section>
-              ))}
+                          </article>
+                        );
+                      })}
+                    </div>
+                  </section>
+                );
+              })}
+
+              {(() => {
+                const championEntry = battlePodiumDraft.find((entry) => entry.rank === 1);
+                const championMeta = championEntry
+                  ? submissionMeta.get(championEntry.submissionId)
+                  : null;
+                if (championMeta) {
+                  return (
+                    <section
+                      aria-label="Champion"
+                      className="w-full rounded-xl border border-lime/40 bg-elevated p-5 shadow-glow-cyan"
+                    >
+                      <h2 className="font-mono text-xs font-bold tracking-[0.14em] text-lime uppercase">
+                        Champion
+                      </h2>
+                      <Crown className="mt-4 size-8 text-lime" aria-hidden="true" />
+                      <p className="mt-3 text-lg font-bold text-foreground">{championMeta.trackTitle}</p>
+                      <p className="text-sm text-muted-foreground">{championMeta.artistName}</p>
+                    </section>
+                  );
+                }
+                return (
+                  <section
+                    aria-label="Champion"
+                    className="hidden w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border p-6 text-center md:flex"
+                  >
+                    <Crown className="size-8 text-muted-foreground" aria-hidden="true" />
+                    <p className="font-bold text-foreground">Crowned when the final closes</p>
+                    <p className="text-sm text-muted-foreground">
+                      The winner and the runner-up go into the room&apos;s battle standings.
+                    </p>
+                  </section>
+                );
+              })()}
             </div>
           )}
         </div>
