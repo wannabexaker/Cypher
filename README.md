@@ -1,160 +1,186 @@
 # Cypher
 
-**Drop your bars. The crowd decides.**
+Contest rooms for rap and trap tracks: a host opens a room, artists submit, the crowd votes W or L
 
-Cypher is a Next.js platform for short-lived online rap/trap competitions. A registered host creates a room, shares its six-character code, accepts artists and judges, moderates tracks, opens W/L voting, and can run leaderboard or single-elimination battle contests.
+Live: <https://cypher.olamov.com> · Status: demo
 
-## Identity model
+## Contents
 
-- **Host:** requires an account using email/password or optional Google OAuth.
-- **Guest participant:** enters a display name only. The name is remembered in local browser storage and room identity is held in a signed httpOnly cookie.
-- Guests can join, upload when enabled, and vote. They cannot create, own, or become host of a room.
-- Email verification and password reset are not part of the current MVP.
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Tech Stack](#tech-stack)
+- [Installation](#installation)
+- [Usage](#usage)
+- [Environment](#environment)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Project Structure](#project-structure)
+- [Notes](#notes)
+- [Security](#security)
+- [Future Improvements](#future-improvements)
+- [License](#license)
 
-## Implemented features
+## Overview
 
-- Reusable channels with public/unlisted visibility and shareable join codes.
-- Artist/Judge participation labels, moderators, host transfer, host deletion, and audit views.
-- Multiple numbered and concurrent contests inside one channel.
-- Private MP3/WAV uploads plus YouTube, Spotify, and SoundCloud embeds.
-- Host/moderator review, disqualification, member removal, and signed media playback.
-- Immutable W/L votes per identity and vote context, with live W%/L% results and visibility controls.
-- Per-track multi-round voting, who-voted views, leaderboard finalization, ties, podiums, and mode standings.
-- Single-elimination battle brackets with matchup-scoped votes and deterministic round ordering.
-- Host-controlled voting windows, countdowns, in-app events, and optional web push.
-- Stats dashboard, retention cleanup, and media-orphan cleanup.
+A registered host creates a room and shares its six-character code. Artists join with a display name and submit one track each, as a YouTube, Spotify or SoundCloud link or an MP3/WAV upload. The host approves tracks and runs contests inside the room: leaderboards ranked by win share, and single-elimination battles. Viewers, typically a livestream chat, vote from their phones without an account. Rooms are reusable venues and are deleted after 15 days without activity.
 
-## Security model
+## Features
 
-- Server-side authorization for every protected channel, contest, upload, moderation, and vote operation.
-- Registered or signed guest identity is authoritative; FingerprintJS and IP are supplemental abuse signals.
-- IP and fingerprint values are stored only as HMAC-SHA256 hashes.
-- Vote uniqueness is enforced by database `UNIQUE` keys and serializable transactions.
-- Production uses Upstash Redis sliding windows for login, registration, join, upload, and vote routes.
-- Production registration and guest voting require Cloudflare Turnstile; guest voting also requires a FingerprintJS signal.
-- Browser uploads receive a presigned PUT only for `media/staging/`. The server promotes bytes to a new `media/final/` key before validation and malware scanning, so replaying the upload URL cannot replace scanned media.
-- Production file submission fails closed unless the configured HTTPS scanner returns `clean`.
-- Media remains private and is served with short-lived signed GET URLs.
+- Rooms with a join code, public or unlisted, reusable for any number of contests, several running at once
+- Leaderboard contests: one W or L per viewer per track, finalize to a podium, host picks the winner on a tie
+- Battle brackets of 2 to 16 tracks: one pick per matchup, standard seeding, named rounds, champion
+- Results visibility per room: live, after voting closes, or hidden from the crowd
+- Track submission by link or upload; compact track rows that load the player only on play
+- Host and moderator tools: approve or reject, disqualify, remove members, transfer the room, audit log, stats
+- Optional voting timer per contest, in-app events and web push
+- Per-mode standings across a room's completed contests
+- Guest voting can be switched off per room, leaving only signed-in voters
 
-## Stack
+## Architecture
 
-| Layer | Technology |
+A Next.js App Router application: server components render the room, contest and dashboard pages, and route handlers under `src/app/api` take every write. PostgreSQL through Prisma holds rooms, members, submissions, contests, matchups and votes. Uploaded audio goes from the browser to private S3-compatible storage with a presigned PUT, is copied server-side to a final key, scanned, and served only through short-lived signed GET URLs.
+
+### Components
+
+| Component | Role |
 |---|---|
-| Application | Next.js 15 App Router, React 19, TypeScript strict |
-| UI | Tailwind CSS 4, shadcn/ui, Framer Motion, lucide-react |
-| Data | Prisma 6, PostgreSQL 16 |
-| Auth | Auth.js v5, Argon2id, Zod |
-| Storage | AWS SDK v3, MinIO locally, S3/R2-compatible private storage in production |
-| Abuse controls | Cloudflare Turnstile, FingerprintJS, Upstash Redis |
-| Notifications | VAPID web push and in-app events |
-| Tooling | pnpm 10, Node 22, Vitest, Playwright, GitHub Actions |
+| `src/lib/cast-wl-vote.ts` | Records a vote: identity, rate limits, Turnstile, per-network cap, unique dedupe key, counters |
+| `src/lib/contests.ts`, `src/lib/battles.ts` | Contest lifecycle, leaderboard finalize, bracket state |
+| `src/lib/battle-score.ts` | Matchup picks and standard bracket seeding |
+| `src/lib/results-visibility.ts` | One rule for who sees counts, order, podium and champion |
+| `src/lib/membership.ts`, `src/lib/guest-session.ts` | Account or signed-cookie guest identity per room |
+| `src/lib/storage.ts`, `src/lib/malware-scan.ts` | Presigned uploads, staging-to-final promotion, scanner client |
+| `src/lib/channel-delete.ts` | Deletes a room, its brackets and then its stored media |
+| `deploy/cron` | Scheduled retention purge and orphan-media cleanup |
+| `deploy/backup` | Nightly database dump and media copy |
+| `deploy/clamav`, `deploy/scanner` | ClamAV and the internal HTTPS scanner wrapper |
 
-## Local setup
+## Tech Stack
 
-Requirements: Node 22, pnpm through Corepack, Docker, and Docker Compose.
+| Technology | Role |
+|---|---|
+| Next.js 15, React 19, TypeScript | Application, App Router, standalone build |
+| Tailwind CSS 4, shadcn/ui, Framer Motion | UI |
+| Prisma 6, PostgreSQL 16 | Data model and database |
+| Auth.js 5, Argon2 | Host accounts, credentials and optional Google login |
+| AWS SDK 3, MinIO | Private S3-compatible media storage |
+| Upstash Redis REST client | Sliding-window rate limits (self-hosted Redis behind `srh` in production) |
+| Cloudflare Turnstile, FingerprintJS | Bot check and abuse signals |
+| web-push | Optional VAPID notifications |
+| ClamAV | Malware scan of uploaded audio |
+| Vitest, Playwright | Unit, API, browser and mobile tests |
+| Docker Compose | Local services and production stack |
+
+## Installation
+
+Requires Node 22, pnpm through Corepack, and Docker.
 
 ```bash
+git clone https://github.com/wannabexaker/Cypher.git
+cd Cypher
 corepack enable
 pnpm install
 cp .env.example .env
 docker compose up -d
 pnpm prisma migrate deploy
-pnpm dev
 ```
 
-On PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
-
-Generate a real local auth secret and replace the placeholder in `.env`:
+Replace the placeholder `AUTH_SECRET` in `.env` with a generated one:
 
 ```bash
 openssl rand -base64 33
 ```
 
-The app runs at `http://localhost:3000`. MinIO runs at `http://localhost:9000`; its console runs at `http://localhost:9001`. Docker Compose uses PostgreSQL host port `5432` by default and supports an override through `POSTGRES_PORT`.
+## Usage
 
-## Environment
+```bash
+pnpm dev
+```
 
-Local defaults are documented in `.env.example`. Production requires:
-
-- `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET`
-- the complete private `S3_*` group
-- `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
-- `TURNSTILE_SECRET_KEY`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`
-- `MALWARE_SCAN_URL`, `MALWARE_SCAN_TOKEN`
-- `CRON_SECRET`
-
-Optional integrations:
-
-- `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`
-- `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`
-
-The malware endpoint receives asset metadata and a short-lived signed private-media URL. It must return HTTP 2xx with `{"verdict":"clean"}` or `{"verdict":"infected"}`. Local development and tests may leave scanner, Turnstile, and Upstash settings empty; production fails closed without them.
-
-## Main routes
+The app runs at `http://localhost:3000`. MinIO serves on `http://localhost:9000` with its console on `http://localhost:9001`.
 
 | Route | Purpose |
 |---|---|
-| `/` | Landing page |
 | `/register`, `/login` | Host accounts |
-| `/dashboard` | Host channel list |
-| `/dashboard/channels/[id]` | Host management |
-| `/c/[code]` | Public room venue |
-| `/c/[code]/contest/[id]` | Leaderboard or battle contest |
-| `/c/[code]/audit` | Authorized audit view |
+| `/dashboard` | The host's rooms |
+| `/dashboard/channels/[id]` | Room management: contests, submissions, settings, people |
+| `/join` | Enter a room code |
+| `/c/[code]` | The room: join, contests, tracks |
+| `/c/[code]/contest/[id]` | A leaderboard or battle |
+| `/c/[code]/audit` | Audit log for the room's staff |
 
-API route handlers live under `src/app/api`. The data model is in `prisma/schema.prisma`; committed migrations are in `prisma/migrations`.
+## Environment
+
+Local defaults are in `.env.example`. Production settings and what each one breaks when missing are listed in [docs/deploy/PROVISIONING.md](docs/deploy/PROVISIONING.md). Local development may leave Turnstile, the rate-limit backend and the scanner empty; production fails closed without them.
 
 ## Testing
-
-Prepare an isolated E2E environment:
-
-```bash
-cp .env.e2e.example .env.e2e
-docker compose up -d
-pnpm prisma migrate deploy
-pnpm exec playwright install chromium
-```
-
-Run the gates:
 
 ```bash
 pnpm prisma validate
 pnpm typecheck
 pnpm lint
-pnpm test:coverage
+pnpm test:unit
 pnpm test:playwright
 pnpm build
 pnpm audit --prod
 ```
 
-The latest verified local run on 2026-06-30 passed 68 Vitest tests and 11 Playwright API/browser/mobile scenarios. Playwright fixtures clean up their database rows. Failure traces, screenshots, videos, and reports stay under ignored `.artifacts/` paths.
+Playwright starts its own dev server and needs the services from `docker compose up -d`; `cp .env.e2e.example .env.e2e` keeps test data apart. GitHub Actions runs these gates on pull requests and on pushes to `main`. Test layers are described in [docs/testing/README.md](docs/testing/README.md).
 
-GitHub Actions runs install, Prisma validation, typecheck, lint, coverage, PostgreSQL/MinIO-backed Playwright tests, and the production build on pull requests and pushes to `main`.
+## Deployment
 
-## Scheduled maintenance
+Production is a Docker Compose stack on a Raspberry Pi behind a Cloudflare Tunnel, on one domain with media served under `/cypher-media/`. `scripts/deploy-pi.sh` pulls `main`, builds, starts the stack and waits for `/api/health`; a failed build leaves the running version in place. Light mode, the default, keeps ClamAV off and refuses file uploads; `--full` adds the scanner.
 
-- `GET /api/cron/purge` at 03:00 UTC removes channels whose retention deadline has passed.
-- `GET /api/cron/media-maintenance` at 03:15 UTC removes aged unlinked media rows and DB-less objects.
-- Both routes require `Authorization: Bearer <CRON_SECRET>`.
+- Runbook: [docs/deploy/RPI.md](docs/deploy/RPI.md)
+- Light mode: [docs/deploy/RPI-LIGHT.md](docs/deploy/RPI-LIGHT.md)
+- Settings: [docs/deploy/PROVISIONING.md](docs/deploy/PROVISIONING.md)
 
-## Repository layout
+Scheduled jobs run inside the stack: the retention purge at 03:00 UTC, orphan-media cleanup at 03:15, and a backup at 03:30 that keeps 7 days.
+
+## Project Structure
 
 ```text
-prisma/                 schema and migrations
-public/                 static assets and service worker
-src/app/                pages and API route handlers
-src/components/         design-system and feature UI
-src/lib/                auth, membership, voting, contests, storage, security
-tests/unit/              Vitest tests
-tests/api/               Playwright API integration tests
-tests/e2e/               desktop browser journeys
-tests/mobile/            mobile browser journeys
-docs/ROADMAP.md          delivered and remaining work
-docs/testing/            test routines and runbooks
+Cypher/
+├── prisma/               — schema and migrations
+├── public/               — static assets and service worker
+├── src/
+│   ├── app/              — pages and API route handlers
+│   ├── components/       — UI and feature components
+│   └── lib/              — voting, contests, identity, storage, security
+├── tests/
+│   ├── unit/             — Vitest
+│   ├── api/              — Playwright API tests
+│   ├── e2e/              — desktop browser journeys
+│   └── mobile/           — mobile browser journeys
+├── deploy/               — cron, backup, ClamAV and scanner images
+├── scripts/deploy-pi.sh  — production deploy
+├── docs/deploy/          — runbooks
+├── docs/testing/         — test routines
+├── docker-compose.yml    — local Postgres and MinIO
+├── docker-compose.prod.yml
+└── docker-compose.pi.yml — overrides for a host that already runs cloudflared
 ```
 
-## Current status
+## Notes
 
-The core MVP and post-H23 stability/security work are implemented on the current development line. Production integration and staging verification remain before release. After that, planned product work is Explore, Profiles, Admin, then Realtime.
+- Hosts need an account; guests join with a display name, remembered in the browser, and a signed httpOnly cookie that is their identity in the room. Guests can submit (when the room allows it) and vote, never host.
+- A battle vote is a pick: one per matchup. Votes from before picks existed still count, an L on one side as a pick for the other.
+- The per-network vote cap counts viewers, not votes, and applies per contest.
+- There is no email verification or password reset.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the exact checklist.
+## Security
+
+Every write is authorized on the server against the room. IP addresses and fingerprints are stored only as HMAC hashes. Rate limits, Turnstile and the malware scan fail closed in production. Media stays private behind signed URLs that expire in minutes. Hidden results are withheld from pages and API responses alike. See [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+## Future Improvements
+
+- Sign-in with Twitch, Discord and Google
+- Explore page for public rooms
+- Artist and host profiles
+- Admin tools: user and room lookup, bans
+- Realtime vote and result updates
+
+## License
+
+MIT, see [LICENSE](LICENSE).
