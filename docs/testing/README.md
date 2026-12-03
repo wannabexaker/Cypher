@@ -1,7 +1,7 @@
 # Cypher — Testing routines
 
-Ready-made, repeatable test routines. Three automated layers (unit → API → browser
-E2E) plus a Claude-extension live playbook for exploratory/manual runs.
+Ready-made, repeatable test routines in three automated layers: unit, API and
+browser E2E.
 
 | Layer | Runner | Command | Needs DB/storage? | Typical time |
 |---|---|---|---|---|
@@ -10,7 +10,6 @@ E2E) plus a Claude-extension live playbook for exploratory/manual runs.
 | API | Playwright (`api` project) | `corepack pnpm test:api` | **yes** | ~1–2 min |
 | Browser E2E | Playwright (`chromium` + `mobile`) | `corepack pnpm test:e2e` | **yes** | ~6–10 min (dev host) |
 | Everything | — | `corepack pnpm test` | yes | ~10 min |
-| Live / exploratory | Claude Chrome extension | see [claude-extension-playbook.md](claude-extension-playbook.md) | yes | manual |
 
 ## Prerequisites (API + E2E only)
 
