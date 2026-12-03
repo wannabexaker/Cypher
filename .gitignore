@@ -56,13 +56,6 @@ next-env.d.ts
 # Local E2E scratch scripts
 tmp-e2e/
 
-# Internal AI-orchestration handoffs/reviews (local only, not public)
-docs/codex/
-docs/CODEX_TASKS.md
-docs/notes.md
-
-# personal local dev notes (never publish)
-docs/MyNotes.txt
 
 # Owner's private agent instructions (kept on disk, never published)
 CLAUDE.md

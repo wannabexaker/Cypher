@@ -2,7 +2,7 @@
 
 Updated: 2026-11-21
 
-This file is the source of truth for what is delivered, what is release-blocking, and what comes next. Technical details remain in `docs/plan 1.md`; historical handoff details remain under `docs/codex/`.
+This file is the source of truth for what is delivered, what is release-blocking, and what comes next. Technical details remain in `docs/plan 1.md`.
 
 Legend: `[ ]` todo · `[~]` in progress · `[x]` delivered on the current development line
 
