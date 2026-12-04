@@ -7,6 +7,7 @@ import {
 } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { guestCanSubmit } from "@/lib/channel-access";
 import { classifyEmbedUrl } from "@/lib/embeds";
 import { bumpChannelActivity } from "@/lib/contests";
 import {
@@ -89,7 +90,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   const channel = await prisma.channel.findUnique({
     where: { code: parsedCode.data },
-    select: { id: true, status: true, allowGuestUploads: true },
+    select: {
+      id: true,
+      status: true,
+      allowGuestUploads: true,
+      allowGuestVotes: true,
+      requireSignIn: true,
+    },
   });
 
   if (!channel) {
@@ -113,7 +120,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
   }
 
-  if (!identity.user && !channel.allowGuestUploads) {
+  if (!identity.user && !guestCanSubmit(channel)) {
     return NextResponse.json(
       { error: "Guests cannot submit in this room." },
       { status: 403 },

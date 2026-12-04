@@ -1,6 +1,7 @@
 import { ChannelStatus } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { guestCanSubmit } from "@/lib/channel-access";
 import { extensionMatchesMime, sanitizeFilename } from "@/lib/media";
 import { findChannelMembership, resolveChannelIdentity } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
@@ -63,7 +64,13 @@ export async function POST(request: NextRequest) {
 
   const channel = await prisma.channel.findUnique({
     where: { code: channelCode },
-    select: { id: true, status: true, allowGuestUploads: true },
+    select: {
+      id: true,
+      status: true,
+      allowGuestUploads: true,
+      allowGuestVotes: true,
+      requireSignIn: true,
+    },
   });
 
   if (!channel) {
@@ -87,7 +94,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!identity.user && !channel.allowGuestUploads) {
+  if (!identity.user && !guestCanSubmit(channel)) {
     return NextResponse.json(
       { error: "Guests cannot upload in this room." },
       { status: 403 },

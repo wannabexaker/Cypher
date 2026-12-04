@@ -44,6 +44,11 @@ async function createHost(withPassword = false) {
   });
 }
 
+// A signed-in viewer with a password, for room flows that need an account.
+export async function createPasswordUser() {
+  return createHost(true);
+}
+
 async function createRoomBase(withPassword = false) {
   const host = await createHost(withPassword);
   const code = channelCode();

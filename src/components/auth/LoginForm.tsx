@@ -4,24 +4,31 @@ import { ArrowRight, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
 import { signIn } from "next-auth/react";
 import { useState } from "react";
 
+import {
+  hasOAuthProvider,
+  OAuthButtons,
+  type OAuthProviderFlags,
+} from "@/components/auth/OAuthButtons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { submitWith } from "@/lib/form-submit";
 
 type LoginFormProps = {
-  googleEnabled: boolean;
+  providers: OAuthProviderFlags;
   redirectTo?: string;
+  notice?: string;
 };
 
 const genericError = "We could not sign you in with those details.";
 
 export function LoginForm({
-  googleEnabled,
+  providers,
   redirectTo = "/dashboard",
+  notice = "",
 }: LoginFormProps) {
-  const [error, setError] = useState("");
+  const [error, setError] = useState(notice);
   const [pendingProvider, setPendingProvider] = useState<
-    "credentials" | "google" | null
+    "credentials" | "oauth" | null
   >(null);
 
   async function handleCredentials(formData: FormData) {
@@ -42,12 +49,6 @@ export function LoginForm({
     }
 
     window.location.assign(result.url ?? redirectTo);
-  }
-
-  async function handleGoogle() {
-    setError("");
-    setPendingProvider("google");
-    await signIn("google", { redirectTo });
   }
 
   return (
@@ -139,33 +140,22 @@ export function LoginForm({
         </Button>
       </form>
 
-      {googleEnabled && (
+      {hasOAuthProvider(providers) && (
         <>
           <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
             <span className="h-px flex-1 bg-border" />
             OR
             <span className="h-px flex-1 bg-border" />
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className="w-full"
+          <OAuthButtons
+            providers={providers}
+            redirectTo={redirectTo}
             disabled={pendingProvider !== null}
-            onClick={handleGoogle}
-          >
-            {pendingProvider === "google" ? (
-              <LoaderCircle className="motion-safe:animate-spin" />
-            ) : (
-              <span
-                className="flex size-5 items-center justify-center rounded-full border border-border font-mono text-xs font-bold"
-                aria-hidden="true"
-              >
-                G
-              </span>
-            )}
-            Continue with Google
-          </Button>
+            onStart={() => {
+              setError("");
+              setPendingProvider("oauth");
+            }}
+          />
         </>
       )}
 

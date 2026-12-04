@@ -11,6 +11,7 @@ export type ChannelFieldValues = {
   resultsVisibility: "LIVE" | "AFTER_CLOSE" | "HIDDEN";
   allowGuestUploads: boolean;
   allowGuestVotes: boolean;
+  requireSignIn: boolean;
 };
 
 type ChannelFormFieldsProps = {
@@ -118,6 +119,24 @@ export function ChannelFormFields({ values }: ChannelFormFieldsProps) {
           </span>
           <span className="mt-1 block text-xs leading-5 text-muted-foreground">
             When on, room members see live W/L percentages while voting.
+          </span>
+        </span>
+      </label>
+
+      <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-md border border-border bg-background px-4 py-3">
+        <input
+          type="checkbox"
+          name="requireSignIn"
+          defaultChecked={values?.requireSignIn ?? false}
+          className="size-5 accent-primary"
+        />
+        <span>
+          <span className="block text-sm font-bold text-foreground">
+            Only signed-in users
+          </span>
+          <span className="mt-1 block text-xs leading-5 text-muted-foreground">
+            Everyone must sign in with an account to join, vote or submit. Overrides the two guest switches below. Guests who already
+            joined stay listed but cannot act until they sign in.
           </span>
         </span>
       </label>

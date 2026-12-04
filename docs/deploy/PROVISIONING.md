@@ -58,6 +58,7 @@ Everything except Turnstile runs as a container in `docker-compose.prod.yml`.
 
 | Env var | What | Default if absent |
 |---|---|---|
+| `AUTH_TWITCH_ID` / `AUTH_TWITCH_SECRET` | Twitch login; the Twitch display name becomes the account name | no Twitch button. App at dev.twitch.tv (Confidential client), redirect URI `{AUTH_URL}/api/auth/callback/twitch` |
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` | Google login | credentials-only login. Redirect URI: `{AUTH_URL}/api/auth/callback/google` |
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT` / `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | web push | push disabled (opt-in UI hidden). Generate: `corepack pnpm exec web-push generate-vapid-keys`. The public and `NEXT_PUBLIC_` values MUST match |
 | `OPS_ALERT_WEBHOOK_URL` | cron `*.failed` / `*.degraded` alerts | no outbound alerts |

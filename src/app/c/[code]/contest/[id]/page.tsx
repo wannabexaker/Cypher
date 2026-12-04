@@ -18,6 +18,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { VoteControl } from "@/components/voting/VoteControl";
 import { matchupScores } from "@/lib/battle-score";
 import { getBattleState } from "@/lib/battles";
+import { guestCanVote } from "@/lib/channel-access";
 import { canManageChannel } from "@/lib/channels";
 import { parseRankingSnapshot } from "@/lib/contests";
 import { compareWinRatio } from "@/lib/votes";
@@ -81,6 +82,8 @@ export default async function ContestRoomPage({ params }: PageProps) {
       status: true,
       allowGuestUploads: true,
       allowGuestVotes: true,
+      requireLoginToVote: true,
+      requireSignIn: true,
       resultsVisibility: true,
     },
   });
@@ -130,6 +133,8 @@ export default async function ContestRoomPage({ params }: PageProps) {
     membership?.role === "HOST" ||
     membership?.role === "MODERATOR" ||
     Boolean(user && canManageChannel(user, { hostId: channel.hostId }));
+  // Same rule the vote routes enforce: a guest cannot vote here.
+  const signInToVote = !user && !guestCanVote(channel);
 
   const contestCompleted = contest.status === ContestStatus.COMPLETED;
   const votingClosed = Boolean(
@@ -224,6 +229,7 @@ export default async function ContestRoomPage({ params }: PageProps) {
           countsHiddenLabel={countsHiddenLabel}
           membership={membership}
           callerIsHostOrModerator={callerIsHostOrModerator}
+          signInToVote={signInToVote}
           user={user}
           guestToken={guestToken}
           votingClosed={votingClosed}
@@ -241,6 +247,7 @@ export default async function ContestRoomPage({ params }: PageProps) {
           canSeeCounts={canSeeCounts}
           membership={membership}
           callerIsHostOrModerator={callerIsHostOrModerator}
+          signInToVote={signInToVote}
           user={user}
           guestToken={guestToken}
           turnstileSiteKey={turnstileSiteKey}
@@ -270,6 +277,7 @@ type LeaderboardContestBodyProps = {
   countsHiddenLabel: string;
   membership: { id: string; role: string; participation: string | null } | null;
   callerIsHostOrModerator: boolean;
+  signInToVote: boolean;
   user: Awaited<ReturnType<typeof getCurrentUser>>;
   guestToken: string | null;
   votingClosed: boolean;
@@ -290,6 +298,7 @@ async function LeaderboardContestBody({
   countsHiddenLabel,
   membership,
   callerIsHostOrModerator,
+  signInToVote,
   user,
   guestToken,
   votingClosed,
@@ -413,13 +422,16 @@ async function LeaderboardContestBody({
 
   const canVote =
     Boolean(membership) &&
+    !signInToVote &&
     contestStatus === ContestStatus.VOTING_OPEN &&
     !votingClosed;
   const voteDisabledReason = votingClosed
     ? "Voting has closed for this contest."
     : contestCompleted
       ? "This contest is finalized."
-      : membership
+      : signInToVote
+        ? "Sign in to vote in this room."
+        : membership
         ? "Voting opens once the host arms the contest."
         : "Join the room to cast a W or L.";
 
@@ -627,6 +639,7 @@ type BattleContestBodyProps = {
   canSeeCounts: boolean;
   membership: { id: string; role: string; participation: string | null } | null;
   callerIsHostOrModerator: boolean;
+  signInToVote: boolean;
   user: Awaited<ReturnType<typeof getCurrentUser>>;
   guestToken: string | null;
   turnstileSiteKey: string | undefined;
@@ -645,6 +658,7 @@ async function BattleContestBody({
   canSeeCounts,
   membership,
   callerIsHostOrModerator,
+  signInToVote,
   user,
   guestToken,
   turnstileSiteKey,
@@ -801,9 +815,13 @@ async function BattleContestBody({
 
       <section className={`section-shell grid gap-8 pb-12 ${callerIsHostOrModerator ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
         <div className="min-w-0 overflow-x-auto pb-2">
-          {(!canSeeCounts || (!membership && openRound)) && (
+          {(!canSeeCounts || ((!membership || signInToVote) && openRound)) && (
             <p className="mb-4 rounded-md border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
-              {!membership && openRound ? "Join the room to pick in this battle. " : ""}
+              {signInToVote && openRound
+                ? "Sign in to pick in this battle. "
+                : !membership && openRound
+                  ? "Join the room to pick in this battle. "
+                  : ""}
               {!canSeeCounts ? hiddenResultsLabel(contestResultsVisibility) : ""}
             </p>
           )}
@@ -846,6 +864,7 @@ async function BattleContestBody({
                         );
                         const canVote =
                           Boolean(membership) &&
+                          !signInToVote &&
                           contestStatus === ContestStatus.VOTING_OPEN &&
                           round.status === "VOTING_OPEN" &&
                           matchup.status === "VOTING_OPEN" &&

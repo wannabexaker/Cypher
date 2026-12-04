@@ -35,7 +35,8 @@ A registered host creates a room and shares its six-character code. Artists join
 - Host and moderator tools: approve or reject, disqualify, remove members, transfer the room, audit log, stats
 - Optional voting timer per contest, in-app events and web push
 - Per-mode standings across a room's completed contests
-- Guest voting can be switched off per room, leaving only signed-in voters
+- Guest voting can be switched off per room, or the whole room made signed-in only
+- Optional sign-in with Twitch or Google; the Twitch display name pre-fills the name shown in a room
 
 ## Architecture
 
@@ -63,7 +64,7 @@ A Next.js App Router application: server components render the room, contest and
 | Next.js 15, React 19, TypeScript | Application, App Router, standalone build |
 | Tailwind CSS 4, shadcn/ui, Framer Motion | UI |
 | Prisma 6, PostgreSQL 16 | Data model and database |
-| Auth.js 5, Argon2 | Host accounts, credentials and optional Google login |
+| Auth.js 5, Argon2 | Accounts: email and password, optional Twitch and Google login |
 | AWS SDK 3, MinIO | Private S3-compatible media storage |
 | Upstash Redis REST client | Sliding-window rate limits (self-hosted Redis behind `srh` in production) |
 | Cloudflare Turnstile, FingerprintJS | Bot check and abuse signals |
@@ -165,6 +166,7 @@ Cypher/
 ## Notes
 
 - Hosts need an account; guests join with a display name, remembered in the browser, and a signed httpOnly cookie that is their identity in the room. Guests can submit (when the room allows it) and vote, never host.
+- An account is optional for everyone but the host. A host can make a room signed-in only; guests who joined earlier stay listed but cannot vote or submit. Twitch or Google sign-in needs an email the provider has verified. It joins an existing account with the same email only if a provider already confirmed that account; an email-and-password account keeps signing in with its password, because Cypher does not verify emails at sign-up.
 - A battle vote is a pick: one per matchup. Votes from before picks existed still count, an L on one side as a pick for the other.
 - The per-network vote cap counts viewers, not votes, and applies per contest.
 - There is no email verification or password reset.
@@ -175,7 +177,7 @@ Every write is authorized on the server against the room. IP addresses and finge
 
 ## Future Improvements
 
-- Sign-in with Twitch, Discord and Google
+- Sign-in with Discord
 - Explore page for public rooms
 - Artist and host profiles
 - Admin tools: user and room lookup, bans

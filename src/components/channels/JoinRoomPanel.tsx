@@ -4,12 +4,18 @@ import { Check, Gavel, LoaderCircle, LogIn, Mic2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import {
+  hasOAuthProvider,
+  OAuthButtons,
+  type OAuthProviderFlags,
+} from "@/components/auth/OAuthButtons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   readGuestDisplayName,
   storeGuestDisplayName,
 } from "@/lib/guest-profile";
+import { guestCanJoin } from "@/lib/channel-access";
 import { cn } from "@/lib/utils";
 import { submitWith } from "@/lib/form-submit";
 
@@ -21,6 +27,11 @@ type JoinRoomPanelProps = {
   authenticated: boolean;
   allowGuestUploads: boolean;
   allowGuestVotes: boolean;
+  requireSignIn: boolean;
+  providers: OAuthProviderFlags;
+  // The signed-in account's name (the Twitch display name for Twitch users),
+  // pre-filled and editable per room.
+  accountDisplayName?: string | null;
   completed: boolean;
   participation?: Participation | null;
 };
@@ -92,6 +103,9 @@ export function JoinRoomPanel({
   authenticated,
   allowGuestUploads,
   allowGuestVotes,
+  requireSignIn,
+  providers,
+  accountDisplayName = null,
   completed,
   participation = null,
 }: JoinRoomPanelProps) {
@@ -100,6 +114,9 @@ export function JoinRoomPanel({
   const [pending, setPending] = useState(false);
   const [choice, setChoice] = useState<Participation | "">("");
   const [guestDisplayName, setGuestDisplayName] = useState("");
+  const [memberDisplayName, setMemberDisplayName] = useState(
+    (accountDisplayName ?? "").slice(0, 30),
+  );
 
   useEffect(() => {
     if (!authenticated) {
@@ -133,7 +150,7 @@ export function JoinRoomPanel({
       return;
     }
 
-    if (displayName) {
+    if (displayName && !authenticated) {
       storeGuestDisplayName(displayName);
     }
 
@@ -183,26 +200,43 @@ export function JoinRoomPanel({
 
   if (authenticated) {
     return (
-      <div className="rounded-xl border border-border bg-elevated p-6">
+      <form
+        onSubmit={submitWith(() => void join(memberDisplayName.trim() || undefined))}
+        className="rounded-xl border border-border bg-elevated p-6"
+      >
         <Mic2 className="size-7 text-primary-glow" aria-hidden="true" />
         <h2 className="mt-5 text-2xl font-bold text-foreground">
           Step into the room
         </h2>
         <p className="mt-3 leading-7 text-muted-foreground">
-          Join with your Cypher account. Re-entering is idempotent.
+          You join with your account. Pick the name the room will see.
         </p>
+        <label
+          htmlFor="memberDisplayName"
+          className="mt-6 mb-2 block text-sm font-bold text-foreground"
+        >
+          Display name
+        </label>
+        <Input
+          id="memberDisplayName"
+          name="displayName"
+          required
+          minLength={2}
+          maxLength={30}
+          value={memberDisplayName}
+          onChange={(event) => setMemberDisplayName(event.target.value)}
+        />
         <ParticipationChoice
           value={choice}
           onChange={setChoice}
           disabled={pending}
         />
         <Button
-          type="button"
+          type="submit"
           variant="gradient"
           size="lg"
           className="mt-6 w-full"
           disabled={pending}
-          onClick={() => void join()}
         >
           {pending ? (
             <LoaderCircle className="motion-safe:animate-spin" />
@@ -216,28 +250,42 @@ export function JoinRoomPanel({
             {error}
           </p>
         )}
-      </div>
+      </form>
     );
   }
 
-  if (!allowGuestUploads && !allowGuestVotes) {
+  if (!guestCanJoin({ requireSignIn, allowGuestUploads, allowGuestVotes })) {
     const next = encodeURIComponent(`/c/${code}`);
 
     return (
       <div className="rounded-xl border border-border bg-elevated p-6">
         <LogIn className="size-7 text-cyan" aria-hidden="true" />
         <h2 className="mt-5 text-2xl font-bold text-foreground">
-          Account required
+          This room is for signed-in users
         </h2>
         <p className="mt-3 leading-7 text-muted-foreground">
-          This host accepts registered members only.
+          The host asks everyone to sign in before joining, voting or
+          submitting. You can still look around.
         </p>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+        {hasOAuthProvider(providers) && (
+          <div className="mt-6">
+            <OAuthButtons providers={providers} redirectTo={`/c/${code}`} />
+          </div>
+        )}
+        <div
+          className={cn(
+            "flex flex-col gap-3 sm:flex-row",
+            hasOAuthProvider(providers) ? "mt-3" : "mt-6",
+          )}
+        >
           <a
             href={`/login?next=${next}`}
-            className={buttonVariants({ variant: "gradient", size: "lg" })}
+            className={buttonVariants({
+              variant: hasOAuthProvider(providers) ? "outline" : "gradient",
+              size: "lg",
+            })}
           >
-            Sign in
+            Sign in with email
           </a>
           <a
             href={`/register?next=${next}`}

@@ -1,6 +1,7 @@
 import { ChannelStatus, MemberRole, Prisma } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 
+import { guestCanJoin, signInUrlFor } from "@/lib/channel-access";
 import {
   createGuestSession,
   GUEST_COOKIE_MAX_AGE,
@@ -74,6 +75,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       status: true,
       allowGuestUploads: true,
       allowGuestVotes: true,
+      requireSignIn: true,
     },
   });
 
@@ -117,7 +119,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
           data: {
             channelId: channel.id,
             userId: user.id,
-            displayName: user.displayName ?? user.username,
+            displayName:
+              parsed.data.displayName ?? user.displayName ?? user.username,
             role: MemberRole.MEMBER,
             participation: parsed.data.participation,
           },
@@ -176,11 +179,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
   }
 
-  if (!channel.allowGuestUploads && !channel.allowGuestVotes) {
+  if (!guestCanJoin(channel)) {
     return NextResponse.json(
       {
         error: "Sign in to join this room.",
-        signInUrl: `/login?next=/c/${channel.code}`,
+        signInUrl: signInUrlFor(channel.code),
       },
       { status: 401 },
     );

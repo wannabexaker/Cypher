@@ -253,6 +253,9 @@ model Channel {
   allowGuestVotes    Boolean           @default(true) @map("allow_guest_votes")
   requireLoginToVote Boolean           @default(false) @map("require_login_to_vote")
   allowGuestUploads  Boolean           @default(false) @map("allow_guest_uploads") // join-with-code + name, no account
+  // Host switch: only signed-in accounts may join, vote or submit. Overrides
+  // the guest flags above; guests who joined earlier stay but cannot act.
+  requireSignIn      Boolean           @default(false) @map("require_sign_in")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

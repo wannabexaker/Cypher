@@ -14,6 +14,7 @@ import {
   VoteSecurityUnavailableError,
   VoteTurnstileError,
 } from "@/lib/cast-wl-vote";
+import { guestCanVote, signInUrlFor } from "@/lib/channel-access";
 import { canManageChannel } from "@/lib/channels";
 import { bumpChannelActivity } from "@/lib/contests";
 import {
@@ -66,6 +67,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       hostId: true,
       allowGuestVotes: true,
       requireLoginToVote: true,
+      requireSignIn: true,
+      allowGuestUploads: true,
       resultsVisibility: true,
     },
   });
@@ -79,9 +82,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
   // H22 fix #3: honor per-channel guest-vote toggles for battle votes too —
   // they were previously ignored, letting anonymous voters slip past a host
   // who turned off guest voting.
-  if (!identity.user && (channel.allowGuestVotes === false || channel.requireLoginToVote === true)) {
+  if (!identity.user && !guestCanVote(channel)) {
     return NextResponse.json(
-      { error: "Sign in to vote in this room." },
+      {
+        error: "Sign in to vote in this room.",
+        signInUrl: signInUrlFor(parsedCode.data),
+      },
       { status: 403 },
     );
   }

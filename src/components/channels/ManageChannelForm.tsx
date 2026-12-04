@@ -44,6 +44,7 @@ export function ManageChannelForm({
         rules: formData.get("rules"),
         allowGuestUploads: formData.get("allowGuestUploads") === "on",
         allowGuestVotes: formData.get("allowGuestVotes") === "on",
+        requireSignIn: formData.get("requireSignIn") === "on",
       }),
     });
 

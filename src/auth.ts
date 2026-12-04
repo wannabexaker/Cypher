@@ -2,8 +2,10 @@ import { Role } from "@prisma/client";
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
+import Twitch from "next-auth/providers/twitch";
 
 import { CypherPrismaAdapter } from "@/lib/auth-adapter";
+import { oauthSignInDecision } from "@/lib/oauth-email";
 import {
   DUMMY_PASSWORD_HASH,
   verifyPassword,
@@ -19,6 +21,16 @@ import { loginSchema } from "@/lib/validation/auth";
 export const googleAuthEnabled = Boolean(
   process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET,
 );
+
+export const twitchAuthEnabled = Boolean(
+  process.env.AUTH_TWITCH_ID && process.env.AUTH_TWITCH_SECRET,
+);
+
+/** Which "Continue with ..." buttons the UI may show. */
+export const oauthProviders = {
+  twitch: twitchAuthEnabled,
+  google: googleAuthEnabled,
+};
 
 const providers: NextAuthConfig["providers"] = [
   Credentials({
@@ -72,11 +84,51 @@ const providers: NextAuthConfig["providers"] = [
   }),
 ];
 
+if (twitchAuthEnabled) {
+  providers.push(
+    Twitch({
+      clientId: process.env.AUTH_TWITCH_ID!,
+      clientSecret: process.env.AUTH_TWITCH_SECRET!,
+      // Safe only because the signIn callback refuses any OAuth profile whose
+      // email the provider has not verified.
+      allowDangerousEmailAccountLinking: true,
+      authorization: {
+        params: {
+          scope: "openid user:read:email",
+          claims: {
+            id_token: {
+              email: null,
+              email_verified: null,
+              picture: null,
+              preferred_username: null,
+            },
+          },
+        },
+      },
+      // preferred_username is the Twitch display name (case as the streamer
+      // writes it); it becomes the account's display name.
+      profile(profile) {
+        return {
+          id: profile.sub,
+          name: profile.preferred_username ?? null,
+          email: profile.email ?? null,
+          image: profile.picture ?? null,
+          // Placeholders for the augmented User type: the adapter picks a
+          // unique username and the jwt callback reads both from the database.
+          username: profile.preferred_username ?? "",
+          role: Role.USER,
+        };
+      },
+    }),
+  );
+}
+
 if (googleAuthEnabled) {
   providers.push(
     Google({
       clientId: process.env.AUTH_GOOGLE_ID!,
       clientSecret: process.env.AUTH_GOOGLE_SECRET!,
+      allowDangerousEmailAccountLinking: true,
     }),
   );
 }
@@ -90,8 +142,19 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
     signIn: "/login",
   },
   providers,
+  events: {
+    // Every OAuth link (a new account or one added later) comes from a
+    // provider that verified the email (see signIn), so record that.
+    async linkAccount({ user }) {
+      if (!user.id) return;
+      await prisma.user.updateMany({
+        where: { id: user.id, emailVerified: null },
+        data: { emailVerified: new Date() },
+      });
+    },
+  },
   callbacks: {
-    async signIn({ user, account }) {
+    async signIn({ user, account, profile }) {
       if (!user.email) return false;
 
       if (account?.provider === "credentials") {
@@ -100,10 +163,28 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
 
       const existingUser = await prisma.user.findUnique({
         where: { email: user.email.toLowerCase() },
-        select: { isBanned: true },
+        select: { isBanned: true, emailVerified: true },
       });
+      const alreadyLinked =
+        existingUser && account
+          ? Boolean(
+              await prisma.account.findUnique({
+                where: {
+                  provider_providerAccountId: {
+                    provider: account.provider,
+                    providerAccountId: account.providerAccountId,
+                  },
+                },
+                select: { id: true },
+              }),
+            )
+          : false;
 
-      return !existingUser?.isBanned;
+      return oauthSignInDecision({
+        emailVerifiedClaim: profile?.email_verified,
+        existingUser,
+        alreadyLinked,
+      });
     },
     async jwt({ token, user }) {
       if (user) {

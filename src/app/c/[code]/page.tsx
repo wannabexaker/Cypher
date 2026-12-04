@@ -18,6 +18,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { oauthProviders } from "@/auth";
 import { ChannelDeleteControl } from "@/components/channels/ChannelDeleteControl";
 import { ChannelStatusBadge } from "@/components/channels/ChannelStatusBadge";
 import { CopyButton } from "@/components/channels/CopyButton";
@@ -187,6 +188,9 @@ export default async function ChannelRoomPage({ params }: PageProps) {
     : [];
 
   const isOpen = channel.status === ChannelStatus.OPEN;
+  // A guest who joined before the host made the room signed-in only: still a
+  // member, but sees the sign-in panel instead of the submit/judge tools.
+  const lockedOutGuest = !user && Boolean(membership) && channel.requireSignIn;
 
   // H20b: the host/mod check still gates mod tools + the danger zone (the
   // results-visibility gate moved into the per-contest page).
@@ -513,10 +517,13 @@ export default async function ChannelRoomPage({ params }: PageProps) {
         <aside className="order-first lg:order-none lg:sticky lg:top-6 lg:self-start">
           <JoinRoomPanel
             code={channel.code}
-            joined={Boolean(membership)}
+            joined={Boolean(membership) && !lockedOutGuest}
             authenticated={Boolean(user)}
             allowGuestUploads={channel.allowGuestUploads}
             allowGuestVotes={channel.allowGuestVotes}
+            requireSignIn={channel.requireSignIn}
+            providers={oauthProviders}
+            accountDisplayName={user ? (user.displayName ?? user.username) : null}
             completed={channel.status === ChannelStatus.COMPLETED}
             participation={membership?.participation ?? undefined}
           />
@@ -527,7 +534,7 @@ export default async function ChannelRoomPage({ params }: PageProps) {
             </div>
           )}
 
-          {membership && isOpen && membership.participation === "ARTIST" && (
+          {membership && !lockedOutGuest && isOpen && membership.participation === "ARTIST" && (
             <div className="mt-6">
               <SubmitTrackPanel
                 code={channel.code}
@@ -549,7 +556,7 @@ export default async function ChannelRoomPage({ params }: PageProps) {
             </div>
           )}
 
-          {membership && isOpen && membership.participation === "JUDGE" && (
+          {membership && !lockedOutGuest && isOpen && membership.participation === "JUDGE" && (
             <div className="mt-6 rounded-xl border border-border bg-elevated p-6">
               <div className="flex items-center gap-2 font-mono text-xs font-bold tracking-[0.16em] text-cyan uppercase">
                 <Gavel className="size-4" />
@@ -562,7 +569,7 @@ export default async function ChannelRoomPage({ params }: PageProps) {
             </div>
           )}
 
-          {membership && !isOpen && mySubmission && (
+          {membership && (!isOpen || lockedOutGuest) && mySubmission && (
             <div className="mt-6 rounded-xl border border-border bg-elevated p-6">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-base font-bold text-foreground">

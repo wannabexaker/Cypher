@@ -15,6 +15,7 @@ import {
   VoteSecurityUnavailableError,
   VoteTurnstileError,
 } from "@/lib/cast-wl-vote";
+import { guestCanVote, signInUrlFor } from "@/lib/channel-access";
 import { canManageChannel } from "@/lib/channels";
 import {
   bumpChannelActivity,
@@ -65,6 +66,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       votingClosesAt: true,
       allowGuestVotes: true,
       requireLoginToVote: true,
+      requireSignIn: true,
+      allowGuestUploads: true,
       resultsVisibility: true,
     },
   });
@@ -120,13 +123,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 
   const identity = await resolveChannelIdentity(request);
-  // H22 fix #3: enforce per-channel guest-vote toggles. Hosts can turn off
-  // anonymous voting (`allowGuestVotes=false`) or force account-only voting
-  // (`requireLoginToVote=true`); both meant guests must be blocked before we
-  // do any membership lookup or vote work.
-  if (!identity.user && (channel.allowGuestVotes === false || channel.requireLoginToVote === true)) {
+  // Guests are blocked before any membership lookup or vote work when the room
+  // is signed-in only, guest votes are off, or account-only voting is forced.
+  if (!identity.user && !guestCanVote(channel)) {
     return NextResponse.json(
-      { error: "Sign in to vote in this room." },
+      {
+        error: "Sign in to vote in this room.",
+        signInUrl: signInUrlFor(parsedCode.data),
+      },
       { status: 403 },
     );
   }

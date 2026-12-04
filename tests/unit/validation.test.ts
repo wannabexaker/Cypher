@@ -57,6 +57,7 @@ describe("channel validation", () => {
       visibility: "UNLISTED",
       resultsVisibility: "LIVE",
       allowGuestUploads: false,
+      requireSignIn: false,
     });
     expect(updateChannelSchema.safeParse({}).success).toBe(false);
     expect(updateChannelSchema.safeParse({ status: "OPEN" }).success).toBe(true);
