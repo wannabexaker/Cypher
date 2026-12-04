@@ -33,3 +33,26 @@ export function oauthSignInDecision(input: {
   if (!existingUser.emailVerified) return "/login?error=OAuthAccountNotLinked";
   return true;
 }
+
+/**
+ * Whether an OAuth sign-in proves the signed-in account's email. Only when
+ * the provider verified its email AND that email is the account's own.
+ * Auth.js links a provider to whoever is signed in at the time, so the
+ * account's address may be one its holder never proved (Cypher does not
+ * verify emails at sign-up); marking it verified would later let the real
+ * owner's OAuth sign-in be linked into that account.
+ */
+export function shouldMarkEmailVerified(input: {
+  accountEmail: string | null | undefined;
+  profileEmail: unknown;
+  emailVerifiedClaim: unknown;
+}) {
+  if (!isVerifiedEmail(input.emailVerifiedClaim)) return false;
+  if (typeof input.profileEmail !== "string" || !input.accountEmail) {
+    return false;
+  }
+  return (
+    input.profileEmail.trim().toLowerCase() ===
+    input.accountEmail.trim().toLowerCase()
+  );
+}

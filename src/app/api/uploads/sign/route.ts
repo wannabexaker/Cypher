@@ -1,7 +1,7 @@
 import { ChannelStatus } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { guestCanSubmit } from "@/lib/channel-access";
+import { guestCanSubmit, signInUrlFor } from "@/lib/channel-access";
 import { extensionMatchesMime, sanitizeFilename } from "@/lib/media";
 import { findChannelMembership, resolveChannelIdentity } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
@@ -96,8 +96,11 @@ export async function POST(request: NextRequest) {
 
   if (!identity.user && !guestCanSubmit(channel)) {
     return NextResponse.json(
-      { error: "Guests cannot upload in this room." },
-      { status: 403 },
+      {
+        error: "Sign in to upload in this room.",
+        signInUrl: signInUrlFor(channelCode),
+      },
+      { status: 401 },
     );
   }
 

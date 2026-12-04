@@ -7,7 +7,7 @@ import {
 } from "@prisma/client";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { guestCanSubmit } from "@/lib/channel-access";
+import { guestCanSubmit, signInUrlFor } from "@/lib/channel-access";
 import { classifyEmbedUrl } from "@/lib/embeds";
 import { bumpChannelActivity } from "@/lib/contests";
 import {
@@ -122,8 +122,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
   if (!identity.user && !guestCanSubmit(channel)) {
     return NextResponse.json(
-      { error: "Guests cannot submit in this room." },
-      { status: 403 },
+      {
+        error: "Sign in to submit in this room.",
+        signInUrl: signInUrlFor(parsedCode.data),
+      },
+      { status: 401 },
     );
   }
 

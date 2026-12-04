@@ -6,7 +6,11 @@ import {
   guestCanVote,
   signInUrlFor,
 } from "@/lib/channel-access";
-import { isVerifiedEmail, oauthSignInDecision } from "@/lib/oauth-email";
+import {
+  isVerifiedEmail,
+  oauthSignInDecision,
+  shouldMarkEmailVerified,
+} from "@/lib/oauth-email";
 
 const open = {
   requireSignIn: false,
@@ -110,6 +114,58 @@ describe("OAuth sign-in decision", () => {
         emailVerifiedClaim: true,
         existingUser: { isBanned: true, emailVerified: verified },
         alreadyLinked: true,
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("pre-registered email takeover chain", () => {
+  // 1. The attacker registers a password account with the victim's email
+  //    (no verification at sign-up). 2. Signed in, they link their own
+  //    Twitch, whose verified email is theirs. 3. Later the victim signs in
+  //    with Google/Twitch using the victim's address.
+  const victimEmail = "victim@example.test";
+
+  it("does not mark the squatted address verified when another email is linked", () => {
+    expect(
+      shouldMarkEmailVerified({
+        accountEmail: victimEmail,
+        profileEmail: "attacker@example.test",
+        emailVerifiedClaim: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("so the victim's OAuth sign-in is not linked into the attacker's account", () => {
+    expect(
+      oauthSignInDecision({
+        emailVerifiedClaim: true,
+        existingUser: { isBanned: false, emailVerified: null },
+        alreadyLinked: false,
+      }),
+    ).toBe("/login?error=OAuthAccountNotLinked");
+  });
+
+  it("marks verified only for the provider's own verified, matching email", () => {
+    expect(
+      shouldMarkEmailVerified({
+        accountEmail: victimEmail,
+        profileEmail: "Victim@Example.test",
+        emailVerifiedClaim: true,
+      }),
+    ).toBe(true);
+    expect(
+      shouldMarkEmailVerified({
+        accountEmail: victimEmail,
+        profileEmail: victimEmail,
+        emailVerifiedClaim: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldMarkEmailVerified({
+        accountEmail: victimEmail,
+        profileEmail: undefined,
+        emailVerifiedClaim: true,
       }),
     ).toBe(false);
   });

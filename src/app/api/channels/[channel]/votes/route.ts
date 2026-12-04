@@ -131,7 +131,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         error: "Sign in to vote in this room.",
         signInUrl: signInUrlFor(parsedCode.data),
       },
-      { status: 403 },
+      { status: 401 },
     );
   }
   const membership = await findChannelMembership(channel.id, identity);

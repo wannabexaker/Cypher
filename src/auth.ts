@@ -5,7 +5,10 @@ import Google from "next-auth/providers/google";
 import Twitch from "next-auth/providers/twitch";
 
 import { CypherPrismaAdapter } from "@/lib/auth-adapter";
-import { oauthSignInDecision } from "@/lib/oauth-email";
+import {
+  oauthSignInDecision,
+  shouldMarkEmailVerified,
+} from "@/lib/oauth-email";
 import {
   DUMMY_PASSWORD_HASH,
   verifyPassword,
@@ -143,10 +146,25 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
   },
   providers,
   events: {
-    // Every OAuth link (a new account or one added later) comes from a
-    // provider that verified the email (see signIn), so record that.
-    async linkAccount({ user }) {
+    // Record that a provider confirmed this account's email, but only when
+    // the provider's own verified email IS the account's email: a link made
+    // while signed in attaches to the session user, whose address may be
+    // someone else's (no verification at sign-up). This event runs after
+    // every OAuth sign-in or link, with the raw provider claims and the user
+    // who ended up signed in, so older OAuth accounts get verified on their
+    // next login too. (events.linkAccount only sees the mapped profile.)
+    async signIn({ user, account, profile }) {
+      if (account?.type !== "oidc" && account?.type !== "oauth") return;
       if (!user.id) return;
+      if (
+        !shouldMarkEmailVerified({
+          accountEmail: user.email,
+          profileEmail: profile?.email,
+          emailVerifiedClaim: profile?.email_verified,
+        })
+      ) {
+        return;
+      }
       await prisma.user.updateMany({
         where: { id: user.id, emailVerified: null },
         data: { emailVerified: new Date() },

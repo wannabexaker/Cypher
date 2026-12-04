@@ -39,7 +39,7 @@ test("a signed-in only room refuses every guest action", async ({ request }) => 
         },
       },
     );
-    expect(battleVote.status()).toBe(403);
+    expect(battleVote.status()).toBe(401);
     await expect(battleVote.json()).resolves.toMatchObject({ signInUrl });
 
     const vote = await request.post(`/api/channels/${code}/votes`, {
@@ -50,7 +50,8 @@ test("a signed-in only room refuses every guest action", async ({ request }) => 
         fingerprint: "locked-device",
       },
     });
-    expect(vote.status()).toBe(403);
+    expect(vote.status()).toBe(401);
+    await expect(vote.json()).resolves.toMatchObject({ signInUrl });
 
     const submission = await request.post(
       `/api/channels/${code}/submissions`,
@@ -64,7 +65,8 @@ test("a signed-in only room refuses every guest action", async ({ request }) => 
         },
       },
     );
-    expect(submission.status()).toBe(403);
+    expect(submission.status()).toBe(401);
+    await expect(submission.json()).resolves.toMatchObject({ signInUrl });
 
     await expect(
       prisma.vote.count({ where: { channelId: fixture.channel.id } }),
