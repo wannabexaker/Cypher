@@ -43,3 +43,21 @@ export function LegalSection({ title, children }: { title: string; children: Rea
 export function LegalList({ children }: { children: ReactNode }) {
   return <ul className="list-disc space-y-2 pl-5 marker:text-primary-glow">{children}</ul>;
 }
+
+const CONTACT = "dimos.is.dev@gmail.com";
+
+/**
+ * The contact address, readable without JavaScript. Cloudflare rewrites plain
+ * addresses to "[email protected]" unless these comments surround them, which
+ * left crawlers (and Google's policy check) with no contact. React cannot
+ * render comments, hence the raw HTML; it holds only constants.
+ */
+export function ContactEmail() {
+  return (
+    <span
+      dangerouslySetInnerHTML={{
+        __html: `<!--email_off--><a href="mailto:${CONTACT}" class="text-primary-glow underline underline-offset-4">${CONTACT}</a><!--/email_off-->`,
+      }}
+    />
+  );
+}

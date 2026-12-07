@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 
-import { LegalList, LegalSection, LegalShell } from "@/components/legal/LegalShell";
+import {
+  ContactEmail,
+  LegalList,
+  LegalSection,
+  LegalShell,
+} from "@/components/legal/LegalShell";
 import { getCurrentUser } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -8,8 +13,6 @@ export const metadata: Metadata = {
   description:
     "What Cypher collects, why, how long it is kept, and the choices you have. No advertising or tracking cookies.",
 };
-
-const CONTACT = "dimos.is.dev@gmail.com";
 
 export default async function PrivacyPage() {
   const user = await getCurrentUser();
@@ -25,12 +28,66 @@ export default async function PrivacyPage() {
         <p>
           Cypher is operated by Olamov and served from self-hosted infrastructure at{" "}
           <strong className="text-foreground">cypher.olamov.com</strong>. For anything in this
-          policy, contact <a
-            href={`mailto:${CONTACT}`}
+          policy, contact <ContactEmail />.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Google user data">
+        <p>
+          Signing in with Google is optional. If you use it, this is everything Cypher does with the
+          data it receives from your Google Account.
+        </p>
+        <LegalList>
+          <li>
+            <strong className="text-foreground">Data we access.</strong> Your Google account ID,
+            name, email address, whether that address is verified, and the link to your profile
+            picture. We ask only for the basic sign-in permissions (openid, email, profile). We
+            cannot see your password, Gmail, Drive, contacts, calendar, or anything else in your
+            Google Account.
+          </li>
+          <li>
+            <strong className="text-foreground">How we use it.</strong> The account ID and email
+            address create your Cypher account and recognise you when you return. Your name becomes
+            your Cypher display name, which other people see in rooms you host or join; you can type
+            a different name when you join a room. The picture link is saved with your account. We do
+            not use Google user data for advertising, profiling, or training AI models.
+          </li>
+          <li>
+            <strong className="text-foreground">How we store and protect it.</strong> It is kept
+            in Cypher&apos;s own database on our self-hosted server, together with the sign-in tokens
+            Google issues. The database is not reachable from the internet, only the operator has
+            access to it, and all traffic to the site is encrypted with HTTPS.
+          </li>
+          <li>
+            <strong className="text-foreground">Who we share it with.</strong> Nobody, apart from
+            the display name other people see in a room. We do not sell, rent, or transfer Google
+            user data to third parties. Cloudflare carries the site&apos;s traffic, as described below,
+            and we would disclose data only if the law required it.
+          </li>
+          <li>
+            <strong className="text-foreground">How long we keep it, and how to delete it.</strong>{" "}
+            We keep it while your Cypher account exists. To delete your account and all Google user
+            data with it, write to <ContactEmail /> from the same email address. We delete it within
+            30 days; backup copies expire within a further 7 days. You can also remove Cypher&apos;s
+            access at any time at{" "}
+            <a
+              href="https://myaccount.google.com/connections"
+              className="text-primary-glow underline underline-offset-4"
+            >
+              myaccount.google.com/connections
+            </a>
+            .
+          </li>
+        </LegalList>
+        <p>
+          Cypher&apos;s use of information received from Google APIs adheres to the{" "}
+          <a
+            href="https://developers.google.com/terms/api-services-user-data-policy"
             className="text-primary-glow underline underline-offset-4"
           >
-            {CONTACT}
-          </a>.
+            Google API Services User Data Policy
+          </a>
+          , including the Limited Use requirements.
         </p>
       </LegalSection>
 
@@ -181,12 +238,7 @@ export default async function PrivacyPage() {
         </p>
         <p>
           You can ask us to access, correct, export, or delete your personal data, or object to how
-          we use it. Write to <a
-            href={`mailto:${CONTACT}`}
-            className="text-primary-glow underline underline-offset-4"
-          >
-            {CONTACT}
-          </a> and we will
+          we use it. Write to <ContactEmail /> and we will
           respond within a reasonable time. Hosts can delete a whole room themselves at any moment;
           guests can simply stop using a room and their data disappears with it at the retention
           window.

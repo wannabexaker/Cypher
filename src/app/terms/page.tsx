@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { LegalList, LegalSection, LegalShell } from "@/components/legal/LegalShell";
+import {
+  ContactEmail,
+  LegalList,
+  LegalSection,
+  LegalShell,
+} from "@/components/legal/LegalShell";
 import { getCurrentUser } from "@/lib/session";
 
 export const metadata: Metadata = {
@@ -9,8 +14,6 @@ export const metadata: Metadata = {
   description:
     "The rules for hosting rooms, submitting tracks, and voting on Cypher, including content ownership and retention.",
 };
-
-const CONTACT = "dimos.is.dev@gmail.com";
 
 export default async function TermsPage() {
   const user = await getCurrentUser();
@@ -133,9 +136,7 @@ export default async function TermsPage() {
           If these terms change we will update the date at the top of this page; continuing to use
           Cypher means you accept the new version. These terms are governed by the laws of Greece.
           Questions go to{" "}
-          <a href={`mailto:${CONTACT}`} className="text-primary-glow underline underline-offset-4">
-            {CONTACT}
-          </a>
+          <ContactEmail />
           .
         </p>
         <p>
