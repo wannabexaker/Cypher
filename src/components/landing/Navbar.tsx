@@ -46,7 +46,7 @@ export function Navbar({ user }: NavbarProps) {
           className="display-text group inline-flex min-h-11 items-center text-2xl tracking-[0.04em]"
           aria-label="Cypher home"
         >
-          CYPHER
+          Cypher
           <motion.span
             className="ml-1.5 size-2 rounded-full bg-magenta shadow-glow-magenta"
             animate={

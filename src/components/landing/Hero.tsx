@@ -82,17 +82,20 @@ export function Hero({ createChannelHref }: HeroProps) {
               </motion.span>
             </h1>
 
+            {/* Not animated: says what the app is from the first paint, also to
+                visitors and crawlers that never run the scripts. */}
+            <p className="mt-8 max-w-2xl text-lg leading-8 text-muted-foreground sm:text-xl">
+              <strong className="text-foreground">Cypher</strong> is an online
+              rap and trap competition app. Open a room, share the code, let
+              artists drop their tracks, and the chat votes for the champion.
+            </p>
             <motion.div
               custom={0.36}
               variants={reveal}
               initial="hidden"
               animate="visible"
-              className="mt-8 max-w-2xl"
+              className="max-w-2xl"
             >
-              <p className="text-lg leading-8 text-muted-foreground sm:text-xl">
-                Drop your bars. The chat decides. Spin up a room, drop the code,
-                and let every vote push the next name toward the crown.
-              </p>
               <div className="mt-8 flex flex-col gap-3 sm:flex-row">
                 <MagneticButton href={createChannelHref}>
                   Create a channel

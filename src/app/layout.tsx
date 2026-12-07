@@ -59,6 +59,18 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark" data-scroll-behavior="smooth">
+      <head>
+        {/* Entrance animations are served hidden and revealed by script;
+            without JavaScript the page would stay blank. */}
+        <noscript>
+          <style
+            dangerouslySetInnerHTML={{
+              __html:
+                '[style*="opacity:0;"],[style$="opacity:0"]{opacity:1!important;transform:none!important}',
+            }}
+          />
+        </noscript>
+      </head>
       <body
         className={`${anton.variable} ${geistSans.variable} ${geistMono.variable} antialiased`}
       >

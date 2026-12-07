@@ -24,7 +24,7 @@ export function Footer() {
             href="/"
             className="display-text inline-flex min-h-11 items-center text-3xl tracking-[0.04em]"
           >
-            CYPHER<span className="text-magenta">.</span>
+            Cypher<span className="text-magenta">.</span>
           </Link>
           <p className="mt-2 text-sm text-muted-foreground">
             Drop your bars. The crowd decides.
