@@ -24,8 +24,7 @@ test("a signed-in only room asks guests to sign in, then joins with an editable 
     await expect(
       page.getByRole("heading", { name: "This room is for signed-in users" }),
     ).toBeVisible();
-    // No OAuth keys in the test env: only the email path shows.
-    await expect(page.getByRole("button", { name: /Continue with/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Continue with/ })).toHaveCount(2);
     await expect(page.getByLabel("Display name")).toHaveCount(0);
 
     await page.getByRole("link", { name: "Sign in with email" }).click();

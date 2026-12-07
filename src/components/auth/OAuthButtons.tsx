@@ -1,9 +1,8 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { signIn } from "next-auth/react";
-import { useState } from "react";
 
+import { useOAuthSignIn } from "@/components/auth/useOAuthSignIn";
 import { Button } from "@/components/ui/button";
 
 export type OAuthProviderFlags = {
@@ -48,24 +47,33 @@ export function OAuthButtons({
   redirectTo,
   disabled = false,
   onStart,
+  onStop,
 }: {
   providers: OAuthProviderFlags;
   redirectTo: string;
   disabled?: boolean;
   onStart?: () => void;
+  /** The sign-in ended without leaving the page for good. */
+  onStop?: () => void;
 }) {
-  const [pending, setPending] = useState<Provider | null>(null);
-
-  async function start(provider: Provider) {
-    onStart?.();
-    setPending(provider);
-    await signIn(provider, { redirectTo });
-  }
+  const { pending, message, start } = useOAuthSignIn<Provider>({
+    redirectTo,
+    onStart,
+    onStop,
+  });
 
   const busy = disabled || pending !== null;
 
   return (
     <div className="flex flex-col gap-3">
+      {message && (
+        <p
+          role="status"
+          className="rounded-md border border-border bg-elevated/70 px-4 py-3 text-sm leading-6 text-foreground"
+        >
+          {message}
+        </p>
+      )}
       {providers.twitch && (
         <Button
           type="button"

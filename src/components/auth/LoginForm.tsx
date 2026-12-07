@@ -38,20 +38,25 @@ export function LoginForm({
     setReturnNotice("");
     setPendingProvider("credentials");
 
-    const result = await signIn("credentials", {
-      email: String(formData.get("email") ?? ""),
-      password: String(formData.get("password") ?? ""),
-      redirect: false,
-      redirectTo,
-    });
+    try {
+      const result = await signIn("credentials", {
+        email: String(formData.get("email") ?? ""),
+        password: String(formData.get("password") ?? ""),
+        redirect: false,
+        redirectTo,
+      });
 
-    if (!result.ok || result.error) {
-      setError(genericError);
+      if (!result.ok || result.error) {
+        setError(genericError);
+        setPendingProvider(null);
+        return;
+      }
+
+      window.location.assign(result.url ?? redirectTo);
+    } catch {
+      setError("We couldn't reach Cypher. Check your connection and try again.");
       setPendingProvider(null);
-      return;
     }
-
-    window.location.assign(result.url ?? redirectTo);
   }
 
   return (
@@ -168,6 +173,7 @@ export function LoginForm({
               setReturnNotice("");
               setPendingProvider("oauth");
             }}
+            onStop={() => setPendingProvider(null)}
           />
         </>
       )}

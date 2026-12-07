@@ -55,6 +55,11 @@ export default defineConfig({
           ...process.env,
           AUTH_URL: baseURL,
           NEXTAUTH_URL: baseURL,
+          // Placeholders, so the buttons render. Tests never reach a provider.
+          AUTH_TWITCH_ID: "e2e-placeholder",
+          AUTH_TWITCH_SECRET: "e2e-placeholder",
+          AUTH_GOOGLE_ID: "e2e-placeholder",
+          AUTH_GOOGLE_SECRET: "e2e-placeholder",
           CRON_SECRET:
             process.env.CRON_SECRET || "local-e2e-cron-secret",
         },

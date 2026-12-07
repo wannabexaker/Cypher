@@ -18,7 +18,7 @@ export default async function PrivacyPage() {
     <LegalShell
       user={user ? { username: user.username } : null}
       title="Privacy Policy"
-      updated="18 July 2026"
+      updated="7 December 2026"
       intro="Cypher is a small, self-hosted music-competition app. We collect the minimum needed to run rooms, keep voting honest, and stop abuse. We do not sell your data and we run no advertising or analytics trackers."
     >
       <LegalSection title="Who runs Cypher">
@@ -39,6 +39,14 @@ export default async function PrivacyPage() {
           <strong className="text-foreground">Host accounts.</strong> If you create an account you
           give us an email address, a username, and a password. Passwords are stored only as an
           Argon2id hash — we never keep the plain text and cannot recover it.
+        </p>
+        <p>
+          <strong className="text-foreground">Sign-in with Google or Twitch.</strong> If you
+          choose it, the provider sends us your account ID there, your display name, your email
+          address and whether it is verified, and a link to your profile picture. We store these,
+          together with the sign-in tokens the provider issues, to create your Cypher account,
+          recognise you next time, and suggest your name in a room. We never receive your password,
+          and we do not read or change anything else in your Google or Twitch account.
         </p>
         <p>
           <strong className="text-foreground">Guests.</strong> You do not need an account to join a
@@ -71,7 +79,7 @@ export default async function PrivacyPage() {
         <LegalList>
           <li>
             <strong className="text-foreground">authjs.session-token</strong> — keeps you signed in
-            if you have a host account. Essential.
+            if you have an account. Essential.
           </li>
           <li>
             <strong className="text-foreground">cypher_guest</strong> — an anonymous random token
@@ -151,6 +159,11 @@ export default async function PrivacyPage() {
             and provides the Turnstile bot check.
           </li>
           <li>
+            <strong className="text-foreground">Google, Twitch</strong> — only when you choose
+            to sign in with them. We do not send them your votes, rooms, or submissions, and we do
+            not sell or pass on the data they give us, or use it for advertising.
+          </li>
+          <li>
             <strong className="text-foreground">YouTube, Spotify, SoundCloud</strong> — only when a
             track was added as one of their links and you play it.
           </li>
@@ -162,6 +175,10 @@ export default async function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="Your choices and rights">
+        <p>
+          You can disconnect Cypher at any time in your Google Account or Twitch settings. That stops
+          the sign-in; to also delete the data we already hold, write to us.
+        </p>
         <p>
           You can ask us to access, correct, export, or delete your personal data, or object to how
           we use it. Write to <a
