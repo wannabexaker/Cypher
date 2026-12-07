@@ -143,6 +143,9 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
   },
   pages: {
     signIn: "/login",
+    // Every other failure lands here too, as /login?error=<code>, instead of
+    // Auth.js's own "Server error" page.
+    error: "/login",
   },
   providers,
   events: {

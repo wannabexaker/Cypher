@@ -26,13 +26,16 @@ export function LoginForm({
   redirectTo = "/dashboard",
   notice = "",
 }: LoginFormProps) {
-  const [error, setError] = useState(notice);
+  const [error, setError] = useState("");
+  // Why an earlier attempt brought the visitor back here; gone on a new try.
+  const [returnNotice, setReturnNotice] = useState(notice);
   const [pendingProvider, setPendingProvider] = useState<
     "credentials" | "oauth" | null
   >(null);
 
   async function handleCredentials(formData: FormData) {
     setError("");
+    setReturnNotice("");
     setPendingProvider("credentials");
 
     const result = await signIn("credentials", {
@@ -62,6 +65,15 @@ export function LoginForm({
           Return to your host workspace and keep the room ready.
         </p>
       </div>
+
+      {returnNotice && (
+        <p
+          role="status"
+          className="mt-6 rounded-md border border-border bg-elevated/70 px-4 py-3 text-sm leading-6 text-foreground"
+        >
+          {returnNotice}
+        </p>
+      )}
 
       <form onSubmit={submitWith(handleCredentials)} className="mt-7 space-y-5">
         <div>
@@ -153,6 +165,7 @@ export function LoginForm({
             disabled={pendingProvider !== null}
             onStart={() => {
               setError("");
+              setReturnNotice("");
               setPendingProvider("oauth");
             }}
           />
