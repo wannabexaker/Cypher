@@ -8,7 +8,12 @@ test("the privacy policy covers Google user data in the served HTML", async ({
   expect(response.status()).toBe(200);
   const html = (await response.text()).replace(/<script[\s\S]*?<\/script>/g, "");
   for (const text of [
+    "Information we collect</h2>",
+    "How we use your information</h2>",
     "Google user data</h2>",
+    "How we share your information</h2>",
+    "How we store and protect your information</h2>",
+    "Data retention and deletion</h2>",
     "Data we access.",
     "How we use it.",
     "How we store and protect it.",
