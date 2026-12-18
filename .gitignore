@@ -61,3 +61,6 @@ tmp-e2e/
 CLAUDE.md
 **/CLAUDE.md
 AGENTS.md
+
+# Local Claude skills (kept in the owner's private config repo)
+.claude/skills/
